@@ -31,6 +31,7 @@ export type { AgentMcpRequest } from './api/agent-mcp-api';
 export type { CreateAgentRequest } from './api/agents-api';
 export type { McpServerOperation } from './api/mcp-catalog-api';
 export { resizeFrame } from './api/terminal-socket';
+export { saveAccessToken, signInRequired, terminalProtocols } from './api/access-token';
 export type { ApiServerInfo } from './api/server-api';
 /** The four routes a library client answers — what `LibraryStore` reads and writes through. */
 export type { CrudApi } from './api/crud-api';
@@ -78,6 +79,11 @@ export class HermesApi {
     this.templates = new TemplatesApi(this.http);
     this.board = new BoardApi(this.http);
     this.server = new ServerApi(this.http);
+  }
+
+  /** Asks the backend about a token before this browser adopts it. */
+  accepts(token: string): Promise<boolean> {
+    return this.http.accepts(token);
   }
 
   health(): Promise<{ status: string; version: string; dockerConnected: boolean }> {

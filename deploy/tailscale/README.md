@@ -28,5 +28,5 @@ actually loaded with:
 
     docker compose -p mission-control -f ../compose.yml exec tailscale tailscale serve status
 
-Funnel is a loaded gun here: Mission Control has no authentication of its own
-and mounts the host docker socket. Do not switch `TS_SERVE_MODE` to `funnel`.
+Funnel is a loaded gun here: Mission Control mounts the host docker socket and
+has only a shared access token of its own. Do not switch `TS_SERVE_MODE` to `funnel`.

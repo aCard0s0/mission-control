@@ -7,6 +7,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.Resource;
 import org.springframework.lang.NonNull;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import org.springframework.web.servlet.resource.PathResourceResolver;
@@ -20,9 +21,17 @@ import org.springframework.web.servlet.resource.PathResourceResolver;
 public class WebConfig implements WebMvcConfigurer {
 
   private final List<String> corsOrigins;
+  private final AccessToken accessToken;
 
-  public WebConfig(@Value("${mc.cors-origins}") List<String> corsOrigins) {
+  public WebConfig(@Value("${mc.cors-origins}") List<String> corsOrigins, AccessToken accessToken) {
     this.corsOrigins = corsOrigins;
+    this.accessToken = accessToken;
+  }
+
+  /** No path patterns on purpose: {@link AccessToken#preHandle} decides by handler. */
+  @Override
+  public void addInterceptors(InterceptorRegistry registry) {
+    registry.addInterceptor(accessToken);
   }
 
   @Override

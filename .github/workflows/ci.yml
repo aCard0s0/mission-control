@@ -124,6 +124,7 @@ jobs:
         working-directory: applications/mission-control-server
         env:
           MC_ALLOW_DEV_KEY: 'true'
+          MC_AUTH_TOKEN: ci-smoke-token-not-a-secret-0123456789
           MC_STARTUP_RECONCILE: 'false'
           MC_REGISTRY_TAGS: 'false'
           MC_DB_PATH: /tmp/smoke.db
@@ -139,6 +140,7 @@ jobs:
         working-directory: applications/mission-control-fe
         env:
           BASE: http://localhost:8080
+          MC_AUTH_TOKEN: ci-smoke-token-not-a-secret-0123456789
         run: npm run e2e:smoke
       - name: Server log
         if: failure()

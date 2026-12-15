@@ -1,5 +1,6 @@
 package io.hermes.missioncontrol.terminal;
 
+import io.hermes.missioncontrol.web.AccessToken;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.util.Map;
@@ -14,6 +15,7 @@ import org.springframework.web.socket.config.annotation.EnableWebSocket;
 import org.springframework.web.socket.config.annotation.WebSocketConfigurer;
 import org.springframework.web.socket.config.annotation.WebSocketHandlerRegistry;
 import org.springframework.web.socket.server.HandshakeInterceptor;
+import org.springframework.web.socket.server.support.DefaultHandshakeHandler;
 
 @Configuration
 @EnableWebSocket
@@ -32,24 +34,29 @@ public class TerminalWebSocketConfig implements WebSocketConfigurer {
       Set.of("http://localhost:4200", "http://localhost:4300");
 
   private final TerminalSocketHandler terminalHandler;
+  private final AccessToken accessToken;
 
-  public TerminalWebSocketConfig(TerminalSocketHandler terminalHandler) {
+  public TerminalWebSocketConfig(TerminalSocketHandler terminalHandler, AccessToken accessToken) {
     this.terminalHandler = terminalHandler;
+    this.accessToken = accessToken;
   }
 
   @Override
   public void registerWebSocketHandlers(WebSocketHandlerRegistry registry) {
+    DefaultHandshakeHandler handshake = new DefaultHandshakeHandler();
+    handshake.setSupportedProtocols(AccessToken.SUBPROTOCOL);
     registry.addHandler(terminalHandler, "/ws/terminal")
-        // the interceptor below enforces same-origin-or-dev; a terminal is
-        // remote code execution, so cross-site WebSocket hijacking must fail
+        .setHandshakeHandler(handshake)
+        // the interceptors below enforce same-origin-or-dev and then the access token; a
+        // terminal is remote code execution, so cross-site WebSocket hijacking must fail
         .setAllowedOriginPatterns("*")
-        .addInterceptors(originGuard());
+        .addInterceptors(originGuard(), accessToken);
   }
 
   /**
-   * Package-private rather than private so the guard can be exercised directly. It is the
-   * only access control on an endpoint that hands out an interactive shell, and a
-   * cross-site handshake it wrongly admits is remote code execution.
+   * Package-private rather than private so the guard can be exercised directly. It admits a
+   * client that sends no Origin, which any non-browser can do, so it only ever answers for
+   * browsers; {@link AccessToken} is what refuses everyone else.
    */
   static HandshakeInterceptor originGuard() {
     return new HandshakeInterceptor() {

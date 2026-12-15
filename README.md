@@ -24,9 +24,10 @@ Both ship in **one container**: Spring Boot serves the Angular build and the API
 ./mc start --ts=off --port=9000          # …on a custom port
 ./mc status             # which flavor is running, where
 ./mc logs -f            # follow app logs
+./mc token              # the access token the dashboard asks for
 ```
 
-Both flavors mount `/var/run/docker.sock` so the dashboard can manage Hermes containers and its dedicated `mission-control-mcp` Compose project, plus a `mission-control-data` volume for SQLite and generated Compose state. `./mc` generates a persistent encryption key in the gitignored `.mission-control.env` on first start. Mounting the socket grants daemon-level access — see the security notes in [docs/architecture.md](docs/architecture.md).
+Both flavors mount `/var/run/docker.sock` so the dashboard can manage Hermes containers and its dedicated `mission-control-mcp` Compose project, plus a `mission-control-data` volume for SQLite and generated Compose state. `./mc` generates a persistent encryption key and the dashboard's access token in the gitignored `.mission-control.env` on first start; sign in with what `./mc token` prints, once per browser. Mounting the socket grants daemon-level access — see the security notes in [docs/architecture.md](docs/architecture.md).
 
 The **MCP Servers** page owns a separate Compose project named
 `mission-control-mcp` on each registered Docker host. On the first run it seeds
@@ -38,12 +39,13 @@ never adopts or changes a pre-existing project named `mcp`.
 
 ## Remote access (tailscale)
 
-The default `./mc start` flavor ([deploy/](deploy)) runs the image behind a tailscale sidecar in userspace mode — reachable from any of your devices at `https://mission-control.<tailnet>.ts.net`, with TLS terminated by Tailscale Serve, and unreachable from the LAN or internet (no host ports published). The dashboard has no login of its own and mounts the host docker socket, so the tailnet ACL in [deploy/acl.hujson](deploy/acl.hujson) is the access control, not a nicety. Runbook: [docs/deployment-tailscale.md](docs/deployment-tailscale.md).
+The default `./mc start` flavor ([deploy/](deploy)) runs the image behind a tailscale sidecar in userspace mode — reachable from any of your devices at `https://mission-control.<tailnet>.ts.net`, with TLS terminated by Tailscale Serve, and unreachable from the LAN or internet (no host ports published). The dashboard mounts the host docker socket and asks for one shared access token, so the tailnet ACL in [deploy/acl.hujson](deploy/acl.hujson) still decides who may reach it at all. Runbook: [docs/deployment-tailscale.md](docs/deployment-tailscale.md).
 
 ## Development
 
 ```bash
 # backend — http://localhost:8080
+export MC_AUTH_TOKEN=$(openssl rand -hex 32); echo "$MC_AUTH_TOKEN"   # what the UI asks for
 cd applications/mission-control-server && MC_ALLOW_DEV_KEY=true mvn spring-boot:run
 
 # frontend — http://localhost:4300 (proxies /api and /health to :8080)

@@ -6,7 +6,7 @@ One tailscale container per stack owns the tailnet identity and the certificate.
 The app container owns nothing about networking: it publishes no host port, has
 its own network namespace, and is reachable only as a compose-internal backend
 of Tailscale Serve. If the dashboard is reachable any other way, the deployment
-is wrong — it mounts the host docker socket and has no authentication of its own.
+is wrong — it mounts the host docker socket and has only a shared access token in front of it.
 
 Files live in [deploy/](../deploy).
 
@@ -145,7 +145,7 @@ docker compose -p mission-control -f deploy/compose.yml config | grep MC_CORS_OR
 ```
 
 A wildcard would let a page on *any* tailnet node make cross-origin calls to a dashboard
-that has no authentication and mounts the host docker socket. The loopback entries are there
+that mounts the host docker socket. The loopback entries are there
 for `./mc start --local`; `--ts=off` reuses them, passing `PORT`/`BIND_ADDRESS` through as
 `LOCAL_PORT`/`LOCAL_BIND`.
 
@@ -217,9 +217,8 @@ the URL. No VPN config, no port forwarding.
   which is why the step above is explicit.
 
 - **Funnel stays off.** `TS_SERVE_MODE=funnel` publishes this to the open
-  internet. Mission Control has no authentication and mounts the host docker
-  socket, and Serve sends no identity headers on funnel requests, so there is
-  nothing the app could gate on even once it learns to. `./mc start` warns
+  internet, with one shared access token in front of the host docker socket and
+  no ACL around it. `./mc start` warns
   loudly and non-optionally if it is set.
 
 - **docker.sock is root-equivalent.** The compose file mounts
@@ -230,8 +229,8 @@ the URL. No VPN config, no port forwarding.
   [architecture.md](architecture.md)).
 
 - **Identity is separate from access, and it is already on the wire.** An ACL
-  authenticates *machines*, not people, so the stack today is one shared
-  anonymous surface with nothing to log. Serve injects a verified
+  authenticates *machines*, and the access token is one value everyone shares,
+  so neither says who did something. Serve injects a verified
   `Tailscale-User-Login` header (plus name and avatar) on every proxied request
   and **strips any inbound header of the same name**, so it cannot be spoofed.
   Mission Control does not read it yet; when it does, gate on the *value* and
@@ -258,8 +257,11 @@ the URL. No VPN config, no port forwarding.
   comes up as `mission-control-1`. A plain `./mc down` keeps the state volume,
   so the node returns intact and is deliberately *not* logged out.
 
-- **Application encryption key.** `.mission-control.env` is generated once,
-  ignored by git, and read by both deployment flavors. It is kept out of
+- **Application encryption key and access token.** `.mission-control.env` is
+  generated once, ignored by git, and read by both deployment flavors. `./mc
+  token` prints the token; to rotate it, replace `MC_AUTH_TOKEN` there and
+  `./mc start` — every browser signs in again and nothing stored is affected.
+  The encryption key is the one that must not be lost. It is kept out of
   `deploy/.env` on purpose: that file is compose interpolation and holds
   `TS_AUTHKEY`, which the app must never see — an `env_file: ./.env` on the app
   service would hand it the credential that joins nodes to your tailnet,

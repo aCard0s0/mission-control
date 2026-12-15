@@ -5,6 +5,18 @@ All responses are JSON. Errors: `{ "error": "<message>" }` with 400 / 404 / 409 
 A request the daemon itself rejects (a malformed image reference, an unacceptable body) is a 400, not a
 502 — 502 is reserved for the daemon or its registry failing, including rejected registry credentials.
 
+## Access
+
+Every route below needs `Authorization: Bearer <MC_AUTH_TOKEN>` and answers 401 without it. The
+exceptions are `GET /health` and `GET /config.js`. `./mc token` prints the value:
+
+```bash
+curl -H "Authorization: Bearer $(./mc token)" http://localhost:8080/api/containers
+```
+
+A request whose `Host` is neither loopback nor named in `MC_CORS_ORIGINS` is a 403, whatever it
+carries.
+
 ## Meta
 
 | Method & path | Returns |
@@ -385,7 +397,9 @@ Ordering handles calendar tags of any depth, so `v2026.7.7.2` ranks between
 
 Protocol: binary frames carry raw terminal bytes both ways; text frames carry
 client control messages — `{ "type": "resize", "cols": n, "rows": n }`.
-Handshake enforces same-origin (or the dev origins `localhost:4200/4300`).
+Handshake enforces same-origin (or the dev origins `localhost:4200/4300`) with a 403, then the
+access token with a 401. The client offers two subprotocols, `mission-control` and
+`bearer.<token>`; the server accepts with the first.
 The exec ends when the socket closes (stdin EOF exits the shell).
 
 The shell runs as `mc.terminal.user` (`MC_TERMINAL_USER`, default `hermes`) — the
@@ -645,4 +659,4 @@ redeploy overwrites that file, so an edit made to it on the agent does not survi
 ## Roadmap (not implemented)
 
 - SSE/WebSocket streaming for logs and stats (currently polled).
-- TLS for remote daemons; authentication for the dashboard itself.
+- TLS for remote daemons; per-person identity for the dashboard (access is one shared token).

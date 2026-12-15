@@ -57,7 +57,12 @@ mc:
   # servers. Omit it and plain GETs keep working while every mutation 403s, which
   # reads as "the dashboard went read-only" and points nowhere near CORS.
   # deploy/compose.yml builds this from TS_HOSTNAME + TS_TAILNET.
+  # The names in it are also the only Host headers answered, loopback aside (HostGuard).
   cors-origins: ${MC_CORS_ORIGINS:http://localhost:4200,http://localhost:4300}
+  # The shared secret every API call and terminal must present. Required, with no dev
+  # escape hatch: the app fails to start without it, because whoever can call this API
+  # holds the Docker socket. ./mc generates one and `./mc token` prints it.
+  auth-token: ${MC_AUTH_TOKEN:}
   docker-socket: ${MC_DOCKER_SOCKET:unix:///var/run/docker.sock}
   hermes-image: ${MC_HERMES_IMAGE:nousresearch/hermes-agent}
   container-filter: ${MC_CONTAINER_FILTER:hermes}

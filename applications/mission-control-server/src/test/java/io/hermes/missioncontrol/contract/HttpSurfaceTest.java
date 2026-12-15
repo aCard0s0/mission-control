@@ -18,6 +18,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -54,6 +55,9 @@ class HttpSurfaceTest {
   /** Placeholder path variables. The test profile seeds no hosts, so nothing resolves. */
   private static final String HOST = "dh-does-not-exist";
 
+  @Value("${mc.auth-token}")
+  private String token;
+
   @Autowired
   private MockMvc mvc;
 
@@ -72,6 +76,7 @@ class HttpSurfaceTest {
     for (Route route : mutatingRoutes()) {
       for (String body : List.of("", "{}")) {
         MvcResult result = mvc.perform(request(route.method(), route.uri())
+            .header("Authorization", "Bearer " + token)
             .contentType(MediaType.APPLICATION_JSON)
             .content(body)).andReturn();
         int status = result.getResponse().getStatus();
@@ -117,7 +122,7 @@ class HttpSurfaceTest {
     // response to the client, which parses it as JSON
     for (String path : List.of("/api/nope", "/api/agents/nope/nope/nope/nope",
         "/api/mcp-servers/nope/logs")) {
-      MvcResult result = mvc.perform(get(path)).andReturn();
+      MvcResult result = mvc.perform(get(path).header("Authorization", "Bearer " + token)).andReturn();
       assertEquals(404, result.getResponse().getStatus(), path);
       assertFalse(result.getResponse().getContentAsString().contains("angular-shell-placeholder"),
           path + " was answered with the shell");
@@ -182,10 +187,9 @@ class HttpSurfaceTest {
 
   @Test
   void aCrossSiteTerminalHandshakeIsRefusedByTheRunningServer() throws Exception {
-    // the endpoint hands out an interactive shell and there is no authentication anywhere in
-    // this application, so the guard being wired to it is the whole of the access control.
+    // the token is present, so the refusal can only be the origin guard's.
     // TerminalOriginGuardTest proves the rule; this proves it is installed.
-    WebSocketHttpHeaders crossSite = new WebSocketHttpHeaders();
+    WebSocketHttpHeaders crossSite = withToken(token);
     crossSite.setOrigin("https://evil.test");
 
     ExecutionException refused = assertThrows(ExecutionException.class,
@@ -202,7 +206,7 @@ class HttpSurfaceTest {
   void aSameOriginTerminalHandshakeIsAdmitted() throws Exception {
     // the guard must not be so strict that the dashboard's own terminal cannot connect; the
     // session is closed immediately afterwards because no hostId was supplied
-    WebSocketHttpHeaders sameOrigin = new WebSocketHttpHeaders();
+    WebSocketHttpHeaders sameOrigin = withToken(token);
     sameOrigin.setOrigin("http://localhost:" + port);
 
     var session = new StandardWebSocketClient()
@@ -210,7 +214,72 @@ class HttpSurfaceTest {
         .get(10, TimeUnit.SECONDS);
 
     assertTrue(session != null, "a same-origin handshake must be admitted");
+    // the server names its own protocol back and never the one carrying the token: a browser
+    // drops a connection that answers with neither
+    assertEquals("mission-control", session.getAcceptedProtocol());
     session.close();
+  }
+
+  @Test
+  void aTerminalHandshakeWithoutTheTokenIsRefused() {
+    // no Origin is what a process inside an agent container sends, and the origin guard
+    // admits it by design
+    for (WebSocketHttpHeaders headers : List.of(new WebSocketHttpHeaders(), withToken("wrong"))) {
+      ExecutionException refused = assertThrows(ExecutionException.class,
+          () -> new StandardWebSocketClient()
+              .execute(new AbstractWebSocketHandler() { }, headers, terminalUri())
+              .get(10, TimeUnit.SECONDS));
+      assertTrue(String.valueOf(refused.getCause()).contains("401"), "got " + refused.getCause());
+    }
+  }
+
+  // ── nothing but the shell, /health and /config.js answers without the token ─
+
+  @Test
+  void everyControllerRouteRefusesACallerWithoutTheToken() throws Exception {
+    List<String> open = new ArrayList<>();
+    int checked = 0;
+    for (var info : mappings.getHandlerMethods().keySet()) {
+      for (String pattern : info.getPathPatternsCondition().getPatternValues()) {
+        if (Set.of("/health", "/config.js").contains(pattern)) continue;
+        var methods = info.getMethodsCondition().getMethods();
+        HttpMethod method = methods.isEmpty()
+            ? HttpMethod.GET : HttpMethod.valueOf(methods.iterator().next().name());
+        String uri = fillPathVariables(pattern);
+        for (String credential : List.of("", "Bearer wrong", "Bearer ", token)) {
+          // consumes/produces conditions are matched before any interceptor runs
+          int status = mvc.perform(request(method, uri)
+              .contentType(MediaType.APPLICATION_JSON).content("{}")
+              .header("Authorization", credential)).andReturn().getResponse().getStatus();
+          if (status != 401) open.add(method + " " + uri + " with '" + credential + "' → " + status);
+        }
+        checked++;
+      }
+    }
+
+    assertTrue(checked >= 60, "expected the whole surface, found " + checked);
+    assertTrue(open.isEmpty(), "answered without the token:\n  " + String.join("\n  ", open));
+  }
+
+  @Test
+  void theTokenOpensTheApi() throws Exception {
+    assertEquals(200, mvc.perform(get("/api/prompts").header("Authorization", "Bearer " + token))
+        .andReturn().getResponse().getStatus());
+  }
+
+  // ── the host allowlist ──────────────────────────────────────────────────
+
+  @Test
+  void aNameTheDashboardIsNotServedUnderIsRefusedBeforeAnythingElse() throws Exception {
+    // a rebound page's own origin and host agree with each other; so does an agent container's
+    // view of this port. Even the static shell is refused.
+    for (String host : List.of("evil.example", "host.docker.internal")) {
+      for (String path : List.of("/", "/health", "/api/prompts")) {
+        MvcResult result = mvc.perform(get("http://" + host + path)
+            .header("Authorization", "Bearer " + token)).andReturn();
+        assertEquals(403, result.getResponse().getStatus(), host + path);
+      }
+    }
   }
 
 
@@ -254,6 +323,12 @@ class HttpSurfaceTest {
     return pattern
         .replace("{hostId}", HOST)
         .replaceAll("\\{[^}]+}", "does-not-exist");
+  }
+
+  private static WebSocketHttpHeaders withToken(String token) {
+    WebSocketHttpHeaders headers = new WebSocketHttpHeaders();
+    headers.setSecWebSocketProtocol(List.of("mission-control", "bearer." + token));
+    return headers;
   }
 
   private URI terminalUri() {

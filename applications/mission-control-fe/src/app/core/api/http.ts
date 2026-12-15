@@ -1,3 +1,5 @@
+import { accessToken, signInRequired } from './access-token';
+
 /**
  * The one place that talks to `fetch`. Every resource client under this folder
  * composes a path and hands it to {@link ApiHttp.req} — so timeouts, the JSON
@@ -19,13 +21,19 @@ export class ApiHttp {
   }
 
   async req<T>(path: string, init?: RequestInit, timeoutMs = 15_000): Promise<T> {
+    if (signInRequired()) throw new Error('sign in required');
+    const token = accessToken();
     const res = await fetch(this.base + path, {
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token && { Authorization: `Bearer ${token}` }),
+      },
       // abort a hung request so the pollers can't pile up pending fetches across
       // ticks when the backend is slow; callers override with their own signal
       signal: AbortSignal.timeout(timeoutMs),
       ...init,
     });
+    if (res.status === 401) signInRequired.set(true);
     if (!res.ok) {
       let detail = `${res.status}`;
       try {
@@ -36,6 +44,16 @@ export class ApiHttp {
     }
     const text = await res.text();
     return (text ? JSON.parse(text) : undefined) as T;
+  }
+
+  /** Whether the backend takes `token`. Throws when it could not be asked, which is not a no. */
+  async accepts(token: string): Promise<boolean> {
+    const res = await fetch(`${this.base}/api/server/info`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!res.ok && res.status !== 401) throw new Error(`${res.status}`);
+    return res.ok;
   }
 
   /** GET shorthand — the default for every read endpoint. */

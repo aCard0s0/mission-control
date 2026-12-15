@@ -161,8 +161,10 @@ assembled stack decides:
   while the combined image keeps working.
 - **The terminal's origin guard is attached to its endpoint**, proved over a real WebSocket
   handshake against the running server. `TerminalOriginGuardTest` proves the rule; this proves it
-  is installed — the endpoint hands out an interactive shell and there is no authentication
-  anywhere in this application.
+  is installed.
+- **Every controller route refuses a caller without the access token**, again as a sweep over the
+  mapped routes, so a new controller is covered the day it is added. The terminal is checked over a
+  real handshake, and a `Host` outside the allowlist is refused on every path.
 
 It needs `src/test/resources/static/index.html`, a stand-in for the Angular build that the image
 copies into `classpath:/static` at build time. Without it the fallback resolves to nothing and the

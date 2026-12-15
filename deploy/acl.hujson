@@ -35,8 +35,8 @@
     },
   ],
 
-  // The dashboard mounts /var/run/docker.sock and has no login of its own, so
-  // this ACL is the entire access control. Keep `src` to named users; do not
+  // The dashboard mounts /var/run/docker.sock and has one shared access token, so
+  // this ACL decides who may even try it. Keep `src` to named users; do not
   // widen it to "*" or to autogroup:members.
   //
   // Note what an ACL cannot do: it authenticates MACHINES, not people. Serve
