@@ -21,11 +21,10 @@ import org.springframework.web.socket.server.HandshakeInterceptor;
 /**
  * The handshake origin check on {@code /ws/terminal}.
  *
- * <p>The endpoint hands the client an interactive shell inside a container, and there is no
- * authentication anywhere in this application — so this guard is the whole of the access
- * control, and a cross-site handshake it admits is remote code execution. Spring's own
- * origin check is switched off ({@code setAllowedOriginPatterns("*")}), which makes it the
- * single point of failure as well.
+ * <p>The endpoint hands the client an interactive shell inside a container, and Spring's
+ * own origin check is switched off ({@code setAllowedOriginPatterns("*")}), so this is the only
+ * thing that tells a cross-site browser page from the dashboard. Whether the caller may have a
+ * shell at all is {@code AccessToken}'s question, asked right after.
  */
 class TerminalOriginGuardTest {
 

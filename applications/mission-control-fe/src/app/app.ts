@@ -6,6 +6,7 @@ import { AgentStore } from './core/store/agent-store';
 import { ContainerStore } from './core/store/container-store';
 import { HostStore } from './core/store/host-store';
 import { ImageCatalogStore } from './core/store/image-catalog-store';
+import { signInRequired } from './core/hermes-api';
 import { displayVersion } from './core/image-policy';
 import { LiveSync } from './core/store/live-sync';
 import { StoreContext } from './core/store/store-context';
@@ -15,6 +16,7 @@ import { StatusDot } from './shared/status-dot';
 import { TerminalPanel } from './shared/terminal-panel';
 import { pct, uptime } from './core/format';
 import { Scrim } from './shared/scrim';
+import { SignIn } from './shared/sign-in';
 import { ConfirmDialog } from './shared/confirm';
 
 const NAV = [
@@ -37,7 +39,7 @@ const NAV = [
 @Component({
   selector: 'app-root',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, NavIconView, Notifications, StatusDot, TerminalPanel, Scrim, ConfirmDialog],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, NavIconView, Notifications, StatusDot, TerminalPanel, Scrim, ConfirmDialog, SignIn],
   templateUrl: './app.html',
   styleUrl: './app.scss',
   host: { '[class.side-collapsed]': 'sideCollapsed()' },
@@ -49,6 +51,7 @@ export class App {
   protected readonly hosts = inject(HostStore);
   protected readonly images = inject(ImageCatalogStore);
   protected readonly liveSync = inject(LiveSync);
+  protected readonly locked = signInRequired;
   protected readonly nav = NAV;
   protected readonly uptime = uptime;
   protected readonly pct = pct;

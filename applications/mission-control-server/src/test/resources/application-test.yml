@@ -19,3 +19,4 @@ mc:
   mcp-stack-dir: ./target/test-mcp-stacks
   secret-key: context-test-secret
   allow-dev-key: true
+  auth-token: context-test-access-token-0123456789

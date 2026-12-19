@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
-import { resizeFrame } from '../core/hermes-api';
+import { resizeFrame, terminalProtocols } from '../core/hermes-api';
 
 /** Where a tab's shell connects — a container on a docker host. */
 export interface TermTarget {
@@ -218,7 +218,7 @@ export class TerminalSession {
     this.status.set('connecting');
     this.armCommand(command);
 
-    const ws = new WebSocket(this.socketUrl(hostId, containerId));
+    const ws = new WebSocket(this.socketUrl(hostId, containerId), terminalProtocols());
     ws.binaryType = 'arraybuffer';
     this.ws = ws;
 

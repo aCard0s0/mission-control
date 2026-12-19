@@ -1,93 +1,97 @@
-@if (sideOpen()) {
-  <div class="side-scrim" mcScrim (dismiss)="closeSide()"></div>
-}
-
-<aside class="side" [class.open]="sideOpen()">
-  <div class="brand">
-    <div class="sigil"><span class="beacon"></span>HERMES // OPS</div>
-    <h1>MISSION<br>CONTROL<span>_</span></h1>
-  </div>
-
-  <nav>
-    @for (item of nav; track item.path) {
-      <a [routerLink]="item.path" routerLinkActive="active"
-         [routerLinkActiveOptions]="{ exact: item.exact }" (click)="closeSide()">
-        <mc-nav-icon class="ico" [icon]="item.icon" />{{ item.label }}
-      </a>
-    }
-  </nav>
-
-  <div class="side-foot">
-    <mc-status [status]="containers.fleetHealth()" [label]="'fleet ' + containers.fleetHealth()" [live]="true" />
-    <mc-status [status]="hosts.overall()" [label]="'docker ' + hosts.overall()" />
-    <span>{{ containers.containers().length }} container{{ containers.containers().length === 1 ? '' : 's' }} · {{ agents.agents().length }} profile{{ agents.agents().length === 1 ? '' : 's' }}</span>
-    <span>{{ imageLine() }}</span>
-  </div>
-</aside>
-
-<header class="top">
-  <!-- Two controls, not one: CSS decides which width each belongs to, so neither has to ask
-       the viewport. The drawer is transient and closes on navigation; the collapse is a
-       preference and must not. -->
-  <button class="menu-btn" aria-label="menu" (click)="toggleSide()">☰</button>
-  <button class="collapse-btn" (click)="toggleCollapsed()"
-          [attr.aria-expanded]="!sideCollapsed()"
-          [attr.aria-label]="sideCollapsed() ? 'show sidebar' : 'hide sidebar'"
-          [title]="sideCollapsed() ? 'show sidebar' : 'hide sidebar'">☰</button>
-
-  <div class="ctx">
-    <button class="ctx-btn" (click)="pickerOpen.set(!pickerOpen())">
-      @if (containers.selected(); as c) {
-        <mc-status [status]="c.status" label=" " [live]="c.status === 'running' || c.status === 'unhealthy'" />
-        <span>{{ c.name }}</span>
-        <span class="hash">{{ c.shortId }}</span>
-      } @else {
-        <span class="dim">no container</span>
-      }
-      <span class="caret">▾</span>
-    </button>
-
-    @if (pickerOpen()) {
-      <div class="scrim-click" mcScrim (dismiss)="pickerOpen.set(false)"></div>
-      <div class="ctx-pop">
-        @for (c of containers.containers(); track c.id) {
-          <button class="ctx-row" [class.sel]="c.id === containers.selectedContainerId()" (click)="pick(c.id)">
-            <mc-status [status]="c.status" label=" " />
-            <span>{{ c.name }}</span>
-            <span class="hash faint">{{ c.shortId }}</span>
-            <span class="meta">
-              {{ c.version }} · up {{ uptime(c.startedAt) }}<br>
-              cpu {{ c.cpu.toFixed(0) }}% · ram {{ pct(c.ram, c.ramTotal) }}
-            </span>
-          </button>
-        }
-        <a class="ctx-foot" routerLink="/containers" (click)="pickerOpen.set(false); closeSide()">+ deploy new container</a>
-      </div>
-    }
-  </div>
-
-  <span class="ctx-note">active context — views never mix containers</span>
-
-  <span class="spacer"></span>
-
-  <div class="clock">
-    <div class="t">{{ utc() }}</div>
-    <div class="d">{{ dateLine() }}</div>
-  </div>
-
-  <button class="theme-btn" aria-label="toggle theme" (click)="toggleTheme()">{{ theme() === 'dark' ? '☀' : '☾' }}</button>
-</header>
-
-<main>
-  <!-- Stays a banner: a backend that has gone away is a standing condition of the page, not
-       an event that happened once. Everything transient is on the notification stack. -->
-  @if (liveSync.notice(); as notice) {
-    <div class="live-notice mono">{{ notice }}</div>
+@if (locked()) {
+  <mc-sign-in />
+} @else {
+  @if (sideOpen()) {
+    <div class="side-scrim" mcScrim (dismiss)="closeSide()"></div>
   }
-  <router-outlet />
-</main>
 
-<mc-notifications />
-<mc-confirm />
+  <aside class="side" [class.open]="sideOpen()">
+    <div class="brand">
+      <div class="sigil"><span class="beacon"></span>HERMES // OPS</div>
+      <h1>MISSION<br>CONTROL<span>_</span></h1>
+    </div>
 
-<mc-terminal-panel />
+    <nav>
+      @for (item of nav; track item.path) {
+        <a [routerLink]="item.path" routerLinkActive="active"
+           [routerLinkActiveOptions]="{ exact: item.exact }" (click)="closeSide()">
+          <mc-nav-icon class="ico" [icon]="item.icon" />{{ item.label }}
+        </a>
+      }
+    </nav>
+
+    <div class="side-foot">
+      <mc-status [status]="containers.fleetHealth()" [label]="'fleet ' + containers.fleetHealth()" [live]="true" />
+      <mc-status [status]="hosts.overall()" [label]="'docker ' + hosts.overall()" />
+      <span>{{ containers.containers().length }} container{{ containers.containers().length === 1 ? '' : 's' }} · {{ agents.agents().length }} profile{{ agents.agents().length === 1 ? '' : 's' }}</span>
+      <span>{{ imageLine() }}</span>
+    </div>
+  </aside>
+
+  <header class="top">
+    <!-- Two controls, not one: CSS decides which width each belongs to, so neither has to ask
+         the viewport. The drawer is transient and closes on navigation; the collapse is a
+         preference and must not. -->
+    <button class="menu-btn" aria-label="menu" (click)="toggleSide()">☰</button>
+    <button class="collapse-btn" (click)="toggleCollapsed()"
+            [attr.aria-expanded]="!sideCollapsed()"
+            [attr.aria-label]="sideCollapsed() ? 'show sidebar' : 'hide sidebar'"
+            [title]="sideCollapsed() ? 'show sidebar' : 'hide sidebar'">☰</button>
+
+    <div class="ctx">
+      <button class="ctx-btn" (click)="pickerOpen.set(!pickerOpen())">
+        @if (containers.selected(); as c) {
+          <mc-status [status]="c.status" label=" " [live]="c.status === 'running' || c.status === 'unhealthy'" />
+          <span>{{ c.name }}</span>
+          <span class="hash">{{ c.shortId }}</span>
+        } @else {
+          <span class="dim">no container</span>
+        }
+        <span class="caret">▾</span>
+      </button>
+
+      @if (pickerOpen()) {
+        <div class="scrim-click" mcScrim (dismiss)="pickerOpen.set(false)"></div>
+        <div class="ctx-pop">
+          @for (c of containers.containers(); track c.id) {
+            <button class="ctx-row" [class.sel]="c.id === containers.selectedContainerId()" (click)="pick(c.id)">
+              <mc-status [status]="c.status" label=" " />
+              <span>{{ c.name }}</span>
+              <span class="hash faint">{{ c.shortId }}</span>
+              <span class="meta">
+                {{ c.version }} · up {{ uptime(c.startedAt) }}<br>
+                cpu {{ c.cpu.toFixed(0) }}% · ram {{ pct(c.ram, c.ramTotal) }}
+              </span>
+            </button>
+          }
+          <a class="ctx-foot" routerLink="/containers" (click)="pickerOpen.set(false); closeSide()">+ deploy new container</a>
+        </div>
+      }
+    </div>
+
+    <span class="ctx-note">active context — views never mix containers</span>
+
+    <span class="spacer"></span>
+
+    <div class="clock">
+      <div class="t">{{ utc() }}</div>
+      <div class="d">{{ dateLine() }}</div>
+    </div>
+
+    <button class="theme-btn" aria-label="toggle theme" (click)="toggleTheme()">{{ theme() === 'dark' ? '☀' : '☾' }}</button>
+  </header>
+
+  <main>
+    <!-- Stays a banner: a backend that has gone away is a standing condition of the page, not
+         an event that happened once. Everything transient is on the notification stack. -->
+    @if (liveSync.notice(); as notice) {
+      <div class="live-notice mono">{{ notice }}</div>
+    }
+    <router-outlet />
+  </main>
+
+  <mc-notifications />
+  <mc-confirm />
+
+  <mc-terminal-panel />
+}

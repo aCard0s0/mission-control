@@ -5,6 +5,7 @@ import { provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './app';
 import { ActivityStore } from './core/store/activity-store';
+import { signInRequired } from './core/hermes-api';
 import { HermesContainer } from './core/models';
 import { button, el, press, settle, text } from './testing/dom';
 import { provideStores } from './testing/store';
@@ -81,6 +82,18 @@ describe('App shell', () => {
       'MCP Servers', 'Prompts', 'Skills', 'Ops Board', 'Calendar', 'Webhooks',
       'CLI Reference', 'Server Logs',
     ]);
+  });
+
+  it('shows the sign-in form and nothing else while the backend refuses this browser', () => {
+    signInRequired.set(true);
+    try {
+      const { fixture } = render(storeStub([container('hermes-prod')]));
+      expect(el(fixture).querySelector('mc-sign-in')).not.toBeNull();
+      expect(el(fixture).querySelector('nav')).toBeNull();
+      expect(text(fixture)).not.toContain('hermes-prod');
+    } finally {
+      signInRequired.set(false);
+    }
   });
 
   it('gives every destination its own glyph, and no numbers', () => {

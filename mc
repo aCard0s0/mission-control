@@ -33,6 +33,7 @@ ENV_FILE="deploy/.env"
 APP_ENV_FILE=".mission-control.env"
 COMPOSE=(docker compose -p mission-control -f "${COMPOSE_FILE}")
 MC_SECRET_KEY_VALUE=""
+MC_AUTH_TOKEN_VALUE=""
 LOCAL_ACTIVE="off"        # resolved from --local/--no-local, else LOCAL_PORT_ENABLED
 SERVE_MODE_OVERRIDE=""    # --serve=MODE, beats TS_SERVE_MODE in deploy/.env
 
@@ -58,6 +59,7 @@ Commands:
   logs [flags]       app container logs (default: last 100 lines); flags go to
                      \`docker compose logs\` — -f, -n N, --since, --until, -t
   shell              interactive sh in the app container
+  token              print the access token the dashboard asks for on sign-in
   build              build the image only
   down [--volumes]   stop everything; --volumes also removes the data volumes
                      (and logs the node out of the tailnet first, so the next
@@ -75,7 +77,7 @@ Examples:
 
 Env overrides: IMAGE TAG PORT BIND_ADDRESS MC_CONTAINER_FILTER
                PORT/BIND_ADDRESS feed compose's LOCAL_PORT/LOCAL_BIND
-               BIND_ADDRESS defaults to 127.0.0.1; remote exposure has no app auth
+               BIND_ADDRESS defaults to 127.0.0.1; do not widen it lightly
                MC_NO_KEYCHAIN=1  (bypass macOS keychain creds in headless runs)
 EOF
 }
@@ -130,7 +132,7 @@ json.dump(cfg, open(sys.argv[2], "w"))' "${src}" "${DOCKER_CONFIG_TEMP}/config.j
 # ${VAR:?} interpolations dummy values (never used to 'up' the tailscale flavor)
 compose_ro() {
   TS_AUTHKEY="${TS_AUTHKEY:-unset}" MC_SECRET_KEY="${MC_SECRET_KEY_VALUE:-unset}" \
-    TS_IMAGE_TAG="${TS_IMAGE_TAG:-unset}" TS_TAILNET="${TS_TAILNET:-unset}" \
+    MC_AUTH_TOKEN="${MC_AUTH_TOKEN_VALUE:-unset}" TS_IMAGE_TAG="${TS_IMAGE_TAG:-unset}" TS_TAILNET="${TS_TAILNET:-unset}" \
     "${COMPOSE[@]}" "$@"
 }
 
@@ -164,36 +166,56 @@ resolve_local() {  # $1 = "" | "on" | "off"
 # The effective serve posture for this invocation.
 serve_mode() { printf '%s' "${SERVE_MODE_OVERRIDE:-$(env_get TS_SERVE_MODE https)}"; }
 
-# Publishing an unauthenticated, docker.sock-mounting dashboard to the open
-# internet must never be a quiet side effect of an env var someone edited last
-# month. Serve also sends no identity headers on funnel requests, so there is
-# nothing the app could gate on even once it learns to.
+# Publishing a docker.sock-mounting dashboard to the open internet, behind one
+# shared token, must never be a quiet side effect of an env var someone edited
+# last month.
 warn_if_funnel() {
   [[ "$(serve_mode)" == "funnel" ]] || return 0
   echo "⚠  TS_SERVE_MODE=funnel — this publishes Mission Control to the PUBLIC INTERNET." >&2
-  echo "   It has no authentication and mounts /var/run/docker.sock (root-equivalent)." >&2
+  echo "   It mounts /var/run/docker.sock (root-equivalent) behind one shared access token." >&2
   echo "   Set TS_SERVE_MODE=https in ${ENV_FILE}, or pass --serve=https." >&2
 }
 
-# Persist one application encryption key across both deployment flavors. The
-# file is gitignored and owner-readable only. Never print or pass the value as
-# a command-line argument; it enters containers through their environment.
+app_env_get() { sed -n "s/^$1=//p" "${APP_ENV_FILE}" | tail -n 1; }
+
+append_app_secret() {  # $1 = variable name
+  command -v openssl >/dev/null || {
+    echo "error: openssl is required to generate ${APP_ENV_FILE}" >&2
+    exit 1
+  }
+  local generated old_umask
+  generated="$(openssl rand -hex 32)"
+  old_umask="$(umask)"
+  umask 077
+  # a hand-edited file may not end in a newline; gluing this onto its last line
+  # would corrupt the encryption key
+  if [[ -s "${APP_ENV_FILE}" && -n "$(tail -c 1 "${APP_ENV_FILE}")" ]]; then
+    printf '\n' >> "${APP_ENV_FILE}"
+  fi
+  printf '%s=%s\n' "$1" "${generated}" >> "${APP_ENV_FILE}"
+  umask "${old_umask}"
+}
+
+# Persist the application's encryption key and access token across both
+# deployment flavors. The file is gitignored and owner-readable only. Never pass
+# a value as a command-line argument; they enter containers through their
+# environment. Only `./mc token` prints one, and only the token.
+#
+# The key is generated only with the file: one that exists without a key is
+# damaged, and a fresh key would hide that every stored secret is now unreadable.
+# The token guards nothing at rest, so a file from before it existed just gains one.
 ensure_app_secret() {
   if [[ ! -f "${APP_ENV_FILE}" ]]; then
-    command -v openssl >/dev/null || {
-      echo "error: openssl is required to generate ${APP_ENV_FILE}" >&2
-      exit 1
-    }
-    local generated old_umask
-    generated="$(openssl rand -hex 32)"
-    old_umask="$(umask)"
-    umask 077
-    printf 'MC_SECRET_KEY=%s\n' "${generated}" > "${APP_ENV_FILE}"
-    umask "${old_umask}"
+    append_app_secret MC_SECRET_KEY
     echo "✓ generated persistent Mission Control encryption key in ${APP_ENV_FILE}"
   fi
   chmod 600 "${APP_ENV_FILE}"
-  MC_SECRET_KEY_VALUE="$(sed -n 's/^MC_SECRET_KEY=//p' "${APP_ENV_FILE}" | tail -n 1)"
+  if [[ -z "$(app_env_get MC_AUTH_TOKEN)" ]]; then
+    append_app_secret MC_AUTH_TOKEN
+    echo "✓ generated the dashboard access token in ${APP_ENV_FILE}"
+  fi
+  MC_SECRET_KEY_VALUE="$(app_env_get MC_SECRET_KEY)"
+  MC_AUTH_TOKEN_VALUE="$(app_env_get MC_AUTH_TOKEN)"
   if [[ ${#MC_SECRET_KEY_VALUE} -lt 32 ]]; then
     echo "error: ${APP_ENV_FILE} must contain MC_SECRET_KEY with at least 32 characters" >&2
     exit 1
@@ -236,6 +258,8 @@ ensure_image() {  # $1 = --build flag value
   fi
 }
 
+token_note() { echo "  sign in with the access token — './mc token' prints it"; }
+
 socket_note() {
   echo "  note: mounting docker.sock grants the container daemon-level (root-equivalent) access;"
   echo "  in production put a restricted socket proxy in front (see docs/architecture.md)"
@@ -266,6 +290,7 @@ start_ts() {  # $1 = --build flag value
   TS_SERVE_MODE="${mode}" \
     "${COMPOSE[@]}" --env-file "${APP_ENV_FILE}" --env-file "${ENV_FILE}" up -d
   echo "✓ deployed — https://mission-control.<tailnet>.ts.net  (TLS terminated by tailscale serve)"
+  token_note
   if [[ "${LOCAL_ACTIVE}" == "on" ]]; then
     echo "  plus a host port on $(env_get LOCAL_BIND 127.0.0.1):$(env_get LOCAL_PORT 8080) —"
     echo "  that path bypasses the tailnet ACL and Serve's identity headers"
@@ -291,7 +316,7 @@ start_plain() {  # $1 = --build flag value
   fi
 
   if [[ "${BIND_ADDRESS}" != "127.0.0.1" && "${BIND_ADDRESS}" != "localhost" && "${BIND_ADDRESS}" != "[::1]" ]]; then
-    echo "⚠ plain mode is unauthenticated and will be exposed on ${BIND_ADDRESS}:${PORT}" >&2
+    echo "⚠ plain mode has no TLS: the access token will cross the network in clear to ${BIND_ADDRESS}:${PORT}" >&2
   fi
 
   echo "→ bringing up the plain flavor on ${BIND_ADDRESS}:${PORT}"
@@ -306,6 +331,7 @@ start_plain() {  # $1 = --build flag value
       --env-file "${APP_ENV_FILE}" up -d mission-control
 
   echo "✓ deployed — http://${BIND_ADDRESS}:${PORT}  (filter=${MC_CONTAINER_FILTER})"
+  token_note
   socket_note
 }
 
@@ -432,6 +458,17 @@ cmd_shell() {
   fi
 }
 
+# Nothing but the value on stdout, so it can be piped to a clipboard.
+cmd_token() {
+  local token=""
+  if [[ -f "${APP_ENV_FILE}" ]]; then token="$(app_env_get MC_AUTH_TOKEN)"; fi
+  if [[ -z "${token}" ]]; then
+    echo "error: no access token yet — './mc start' generates one" >&2
+    exit 1
+  fi
+  printf '%s\n' "${token}"
+}
+
 cmd_down() {
   local wipe="" arg
   for arg in "$@"; do
@@ -481,6 +518,7 @@ case "${cmd}" in
   status)       cmd_status ;;
   logs)         cmd_logs "$@" ;;
   shell)        cmd_shell ;;
+  token)        cmd_token ;;
   build)        require_docker; build_image ;;
   down)         cmd_down "$@" ;;
   help|-h|--help) usage ;;

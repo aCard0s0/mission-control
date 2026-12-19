@@ -6,11 +6,12 @@
 // page itself would show a person: a console error, a failed request, horizontal overflow, a
 // button with no name, a header outside the vocabulary in docs/mission_control_guidelines.md.
 //
-//   BASE=http://localhost:8080 npm run e2e:smoke
+//   BASE=http://localhost:8080 MC_AUTH_TOKEN=$(./mc token) npm run e2e:smoke
 //
 // Read-only. It opens nothing that writes, so it is safe against a live deployment too.
 import { chromium } from 'playwright';
 
+const TOKEN = process.env.MC_AUTH_TOKEN ?? '';
 const BASE = (process.env.BASE ?? 'http://localhost:4300').replace(/\/$/, '');
 
 // app.routes.ts, minus the redirects
@@ -22,9 +23,12 @@ const ROUTES = [
 // "Component conventions": the fixed scope crumbs, plus the selected container's own name
 // on container-scoped pages, or the dash the picker shows when there is none.
 const CRUMBS = new Set(['FLEET', 'GLOBAL LIBRARY', 'DASHBOARD', '—']);
-const containers = await fetch(`${BASE}/api/containers`)
-  .then(r => (r.ok ? r.json() : []))
-  .catch(() => []);
+const listed = await fetch(`${BASE}/api/containers`, { headers: { Authorization: `Bearer ${TOKEN}` } });
+if (listed.status === 401) {
+  console.error('MC_AUTH_TOKEN is missing or wrong: every route would render the sign-in form');
+  process.exit(1);
+}
+const containers = listed.ok ? await listed.json() : [];
 for (const c of containers) CRUMBS.add(String(c.name).toUpperCase());
 
 // navigating away aborts in-flight polls; that is the browser, not the page
@@ -35,6 +39,7 @@ const failures = [];
 
 for (const width of [1440, 390]) {
   const page = await browser.newPage({ viewport: { width, height: 900 } });
+  await page.addInitScript(t => localStorage.setItem('mc-access-token', t), TOKEN);
   const noise = [];
   page.on('console', m => { if (m.type() === 'error') noise.push(`console.error: ${m.text()}`); });
   page.on('pageerror', e => noise.push(`pageerror: ${e.message}`));

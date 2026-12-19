@@ -15,7 +15,7 @@
 # The app publishes NO host port and has no route off the compose network. The
 # only way in is Tailscale Serve terminating TLS on :443. If the dashboard is
 # reachable any other way, the deployment is wrong — it mounts the host docker
-# socket and has no authentication of its own.
+# socket, and one shared access token is all that stands in front of it.
 #
 # Usage (via the repo-root manager script — this flavor is the default):
 #   cp .env.example .env       # fill in TS_AUTHKEY
@@ -159,13 +159,15 @@ services:
       MC_CONTAINER_FILTER: hermes
       MC_SECRET_KEY: ${MC_SECRET_KEY:?set by ./mc}
       MC_SECRET_KEY_PREVIOUS: ${MC_SECRET_KEY_PREVIOUS:-}
+      # Required on every API call and terminal. `./mc token` prints it.
+      MC_AUTH_TOKEN: ${MC_AUTH_TOKEN:?set by ./mc}
       # The origin this app is SERVED from has to be in its CORS allowlist.
       # Spring answers 403 to any request with an unlisted Origin before the
       # handler runs, and browsers attach Origin to every non-GET request —
       # same-origin included — so leaving this at the dev default makes the page
-      # load and every button 403. Exact origins, not https://*.ts.net: the
-      # dashboard has no auth and mounts the docker socket, and a wildcard would
-      # let any page on any tailnet node drive it from your browser.
+      # load and every button 403. The host names in it are also the only ones
+      # the server answers to. Exact origins, not https://*.ts.net: a wildcard
+      # would admit a page on any tailnet node.
       # The loopback entries cover ./mc start --local.
       MC_CORS_ORIGINS: https://${TS_HOSTNAME:-mission-control}.${TS_TAILNET:?set TS_TAILNET in deploy/.env — your MagicDNS suffix, e.g. tailnet-name.ts.net},http://localhost:${LOCAL_PORT:-8080},http://127.0.0.1:${LOCAL_PORT:-8080},http://${LOCAL_BIND:-127.0.0.1}:${LOCAL_PORT:-8080}
     volumes:

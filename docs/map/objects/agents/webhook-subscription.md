@@ -25,8 +25,8 @@ which recreates it, on the image it already runs if need be
 ([upgrade-image](../../processes/upgrade-image.md)) — or the operator's own `docker run -p`.
 Nothing is published on demand, and `docs/architecture.md` argues why: the listener is per profile and every profile defaults to 8644, Docker cannot add a
 port mapping to a running container, and host ports are one namespace per host. Proxying through
-the dashboard was rejected separately — Mission Control has no authentication of any kind, so a
-proxy route would be an unauthenticated public trigger for agent runs.
+the dashboard was rejected separately — an outside sender cannot hold the access token, so a
+proxy route would have to be an unauthenticated public trigger for agent runs.
 
 Three consequences, all implemented:
 

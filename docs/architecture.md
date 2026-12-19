@@ -179,8 +179,8 @@ Why nothing is published *unless asked*, and never on demand:
   nothing and records nothing.
 
 Proxying inbound hooks through the dashboard was considered and rejected for a different
-reason: Mission Control has no authentication of any kind, so a proxy route would be an
-unauthenticated public trigger for agent runs. Note the asymmetry — hermes' own listener
+reason: an outside sender cannot hold the dashboard's access token, so a proxy route would have to
+be an unauthenticated public trigger for agent runs. Note the asymmetry — hermes' own listener
 verifies an HMAC signature per route, which is why exposing *it* is a reasonable thing to
 ask an operator to do.
 
@@ -312,6 +312,8 @@ WebSocket frames carry raw terminal bytes; a text frame (`{"type":"resize",…}`
 | `MC_TERMINAL_USER` | `hermes` | container user the web terminal's shell runs as; empty keeps the image default |
 | `MC_SECRET_KEY` | required | AES key for encrypted template secrets; `./mc` creates and reuses it automatically |
 | `MC_SECRET_KEY_PREVIOUS` | empty | prior key accepted temporarily during rotation |
+| `MC_AUTH_TOKEN` | required | the access token every API call and terminal must present, 32+ characters of `A-Za-z0-9_-`; `./mc` creates it, `./mc token` prints it |
+| `MC_CORS_ORIGINS` | the `ng serve` origins | where the dashboard is served from. Origins allowed to write, and (with loopback) the only `Host` names answered |
 | `MC_LOG_LEVEL` | `INFO` | level for `io.hermes.missioncontrol` only; `DEBUG` adds per-operation detail without turning on the libraries' own logging |
 
 ### Logging
@@ -399,8 +401,19 @@ way a webhook listener is reachable.
 
 - Mounting `docker.sock` gives the container root-equivalent control of the
   host. For production, front the socket with a restricted proxy (e.g.
-  docker-socket-proxy allowing only the endpoints used here) and add
-  authentication in front of the dashboard — there is none built in yet.
+  docker-socket-proxy allowing only the endpoints used here).
+- **Every controller and the terminal socket require `MC_AUTH_TOKEN`** (`web/AccessToken`), and
+  the server does not start without one. Network position is not enough: agents run on the same
+  daemon, and on Docker Desktop a container reaches a port published on the host's loopback
+  through `host.docker.internal`. The check is on the handler rather than the path, so a new
+  controller is closed by default; only `/health`, `/config.js` and the static shell are open.
+  It is one shared secret: it says *someone with the token*, never who. To rotate it, replace the
+  value in `.mission-control.env` and `./mc start`; every browser signs in again.
+- The browser sends it as a bearer header from `localStorage`, not a cookie: a cookie for
+  `localhost` is also sent to every other port there, agent-published ones included. The terminal
+  carries it as a WebSocket subprotocol, since a browser cannot set a header on a socket.
+- **A request for a `Host` the dashboard is not served under is a 403** (`web/HostGuard`), which
+  is what stops DNS rebinding. The names come from `MC_CORS_ORIGINS`, plus loopback.
 - Remote hosts are plain `tcp://`; TLS daemon sockets are not implemented yet.
 - Managed MCP lifecycle uses the Docker CLI Compose plugin inside the Mission
   Control image. Only the `mission-control-mcp` project is owned; project-label
@@ -408,11 +421,12 @@ way a webhook listener is reachable.
 - Destructive UI actions (remove container/host) require typed confirmation,
   and the backend refuses to delete the local socket host.
 - Plain `./mc start --ts=off` binds to `127.0.0.1`; setting `BIND_ADDRESS`
-  explicitly can expose the unauthenticated dashboard and prints a warning.
+  explicitly can expose the dashboard, and the token with it since there is no TLS, and prints a
+  warning.
 - Agent containers publish no ports unless a deploy or an update asked. Every published port binds
   `127.0.0.1` unless the operator changes it, and the Docker socket cannot be mounted into
-  an agent. A webhook listener does authenticate — hermes verifies an HMAC signature per
-  route — which the dashboard itself has no equivalent of. The dashboard and API-server
+  an agent. A webhook listener authenticates separately — hermes verifies an HMAC signature per
+  route. The dashboard and API-server
   presets generate a password and a key; like every container environment variable, both
   are visible to anyone with daemon access.
 

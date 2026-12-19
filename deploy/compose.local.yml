@@ -9,8 +9,8 @@
 # LOCAL_PORT_ENABLED from .env to decide whether to append the second -f.
 #
 # It bypasses Tailscale Serve, and with it the tailnet ACL and the
-# Tailscale-User-Login header. Mission Control has no auth of its own and mounts
-# the host docker socket, so LOCAL_BIND must stay on loopback. 0.0.0.0 puts a
+# Tailscale-User-Login header. Only the access token is left in front of the
+# host docker socket, so LOCAL_BIND must stay on loopback. 0.0.0.0 puts a
 # root-equivalent dashboard on every LAN the host touches — and if the HOST is
 # itself a tailscale node, on its tailscale0 interface too, where peers reach it
 # without passing the policy you wrote for this sidecar.

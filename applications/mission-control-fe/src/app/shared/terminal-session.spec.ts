@@ -15,7 +15,7 @@ class FakeSocket {
   onclose: (() => void) | null = null;
   readonly sent: string[] = [];
 
-  constructor(readonly url: string) {
+  constructor(readonly url: string, readonly protocols: string[] = []) {
     FakeSocket.last = this;
   }
 
@@ -60,6 +60,16 @@ describe('TerminalSession startup command', () => {
     vi.clearAllTimers();
     vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+
+  it('presents the access token, without which the server refuses the shell', () => {
+    localStorage.setItem('mc-access-token', 's3cret');
+    try {
+      new TerminalSession(target(), socketUrl).connect();
+      expect(FakeSocket.last!.protocols).toEqual(['mission-control', 'bearer.s3cret']);
+    } finally {
+      localStorage.removeItem('mc-access-token');
+    }
   });
 
   it('holds the command until the shell answers — the backend drops stdin sent on open', () => {
