@@ -2,7 +2,8 @@
 type: object
 cluster: dashboard
 universe: live
-status: stub
+status: verified
+verified: claude/mcp-server-subagent-orchestration-7fc7f3 @ 8a3fb7a · 2026-12-21
 entity: applications/mission-control-server/src/main/java/io/hermes/missioncontrol/mcpendpoint/McpEndpointController.java
 ---
 
@@ -10,9 +11,6 @@ entity: applications/mission-control-server/src/main/java/io/hermes/missioncontr
 
 Mission Control itself served over MCP at `POST /mcp`, package `mcpendpoint/` — **not** the
 [MCP server catalog](../mcp/CONTEXT.md) in `mcp/`, which is the servers agents connect *to*.
-
-Stub: written from the approved plan before the code merged, so it carries no `path:line`
-citations and no `verified:` stamp. Re-read it against the classes and promote it.
 
 ## Why this shape
 
@@ -28,16 +26,26 @@ responses, no SSE, no session id.
 ## Shape
 
 - `McpEndpointController` — `POST /mcp`, JSON-RPC parsing and the five methods
-- `ApiGateway` — `api_call`: path guard (`/api/` only), method allowlist, mode, secret-route deny, 100,000-character cap; marks its loopback request with `X-MC-Via-Mcp`
-- `agents/api/OmittedOverMcp` — writes a profile's `configYaml` as `null` on a request carrying that header
-- `ApiReference` — `api_reference`: the live route list, plus sections of `docs/api.md` bundled into the jar at `classpath:/mcp/api.md`
-- `McpMode` — `off | read | full` from `MC_MCP_MODE`, default `full`; `off` leaves the controller unregistered (404)
+  (`mcpendpoint/McpEndpointController.java:110`); the session playbook a client is handed is
+  `INSTRUCTIONS` (`mcpendpoint/McpEndpointController.java:52`)
+- `ApiGateway` — `api_call`: the path guard (`mcpendpoint/ApiGateway.java:214`), read mode
+  (`mcpendpoint/ApiGateway.java:118`), the secret-route deny (`mcpendpoint/ApiGateway.java:68`),
+  the body cap (`mcpendpoint/ApiGateway.java:43`) and the in-flight cap
+  (`mcpendpoint/ApiGateway.java:58`). It marks its loopback request
+  (`mcpendpoint/ApiGateway.java:154`)
+- `OmittedOverMcp` — writes a profile's `configYaml` as `null` on a request carrying that mark
+  (`agents/api/OmittedOverMcp.java:30`)
+- `ApiReference` — `api_reference`: the live route list and the sections of `docs/api.md`
+  (`mcpendpoint/ApiReference.java:81`), bundled into the jar by the pom's
+  `bundle-api-reference` execution at `classpath:/mcp/api.md` (`mcpendpoint/ApiReference.java:25`)
+- `McpMode` — `off | read | full` from `MC_MCP_MODE`; `off` leaves the controller unregistered
+  (`mcpendpoint/McpMode.java:38`)
 
 ## Connected to
 
 - **owns:** the JSON-RPC surface and the two tools; nothing in SQLite
 - **owned-by:** nothing; it fronts [the API](api-contract.md) and calls those routes, never the services behind them
-- **joins:** `web/AccessToken` (same bearer), `web/HostGuard` (an agent container's `host.docker.internal` must be in `MC_CORS_ORIGINS`), `web/WebConfig` (`mcp` is a non-SPA path), `docs/api.md` (its reference text)
+- **joins:** the access token (`web/AccessToken.java:75`, same bearer), the host guard (`web/HostGuard.java:52` — an agent container's `host.docker.internal` must be in `MC_CORS_ORIGINS`), the SPA fallback (`web/WebConfig.java:83`, `mcp` is a non-SPA path), `agents/api/AgentProfileDto.java:18` (the field the gateway never returns), `docs/api.md` (its reference text)
 - **looks-like-but-is-not:** the MCP server catalog (`mcp/`, `/api/mcp-servers`) and an agent's own `mcp_servers` config — both are what agents consume; this is what agents consume *Mission Control through*
 
 ## If you change this
@@ -51,6 +59,7 @@ responses, no SSE, no session id.
 |---|---|
 | any MCP-capable agent | calls `tools/list`, `api_reference`, `api_call` |
 | `HttpSurfaceTest` sweeps | cover `POST /mcp` for free: no 5xx on a bad body, 401 without a token |
+| `McpServerE2ETest` | the booted app driven by the official SDK client; also pins the secret-route deny to the live handler mapping |
 | FE | none |
 
 ## See
