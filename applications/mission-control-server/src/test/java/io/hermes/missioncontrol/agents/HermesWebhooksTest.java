@@ -463,6 +463,23 @@ class HermesWebhooksTest {
   }
 
   @Test
+  void aTestThatPrintsTheRoutesSecretHasItMaskedInWhatComesBack() throws IOException {
+    // hermes decides what `webhook test` prints, and a release that echoes the signing key would
+    // hand it to whoever ran the test — an agent over MCP included, where the secret route itself
+    // is refused
+    exec.config = ENABLED_CONFIG;
+    exec.subscriptions = fixture();
+    String secret = webhooks.secret(HOST, CONTAINER, "default", "grafana");
+    exec.verdict = "POST /webhooks/grafana signed with " + secret + " -> 200";
+
+    String output = webhooks.test(HOST, CONTAINER, "default", "grafana");
+
+    assertFalse(output.contains(secret), output);
+    assertTrue(output.startsWith("POST /webhooks/grafana signed with ..."), output);
+    assertTrue(output.endsWith(" -> 200"), output);
+  }
+
+  @Test
   void aRouteNameThatCouldCarryShellOrFlagMeaningIsRefused() {
     // route names become URL segments and argv elements
     for (String hostile : List.of("--help", "a b", "a;rm -rf /", "", "a/b", "a".repeat(65))) {

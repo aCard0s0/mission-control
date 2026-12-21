@@ -533,7 +533,42 @@ class ApiGatewayTest {
   }
 
   @Test
-  void theRequestTheGatewayBuildsAimsAtLoopbackWhateverThePath() {
+  void whateverPathIsAcceptedTheRequestStillAimsAtThisServersOwnLoopbackPort() {
+    List<HttpRequest> sent = new CopyOnWriteArrayList<>();
+    ApiGateway gateway = new ApiGateway(McpMode.FULL, () -> 4321) {
+      @Override
+      HttpResponse<String> send(HttpRequest request) {
+        sent.add(request);
+        return new StubResponse(200, "{}");
+      }
+    };
+
+    // everything a URI could read as an authority, a port, credentials or a second URL. The
+    // gateway may refuse any of these; what it may not do is send one somewhere else
+    for (String path : List.of("/api/a/b", "/api/@evil.example/x", "/api/user:pw@evil.example",
+        "/api/evil.example:80/x", "/api/x:9999", "/api/[::1]:80/x", "/api/http:/evil.example/x",
+        "/api/~root", "/api/a=b&c=d", "/api/$(id)", "/api/{id}", "/api/a|b^c`d", "/api/\"q\"<x>",
+        "/api/.hidden", "/api/x./y", "/api/a,b", "/api/a+b", "/api/a!b*c'd(e)", "/api/a:b@c")) {
+      sent.clear();
+      ApiGateway.Result result = gateway.call(get(path), "Bearer t");
+
+      if (sent.isEmpty()) {
+        assertTrue(result.isError(), path + " was neither sent nor refused");
+        continue;
+      }
+      URI uri = sent.getFirst().uri();
+      assertEquals("http", uri.getScheme(), path);
+      assertEquals("127.0.0.1", uri.getHost(), path);
+      assertEquals(4321, uri.getPort(), path);
+      assertNull(uri.getUserInfo(), path);
+      assertEquals(path, uri.getPath(), path);
+      assertNull(uri.getQuery(), path);
+      assertNull(uri.getFragment(), path);
+    }
+  }
+
+  @Test
+  void theQueryIsAppendedToThatAddressAndTheRequestCarriesTheTimeout() {
     List<HttpRequest> sent = new CopyOnWriteArrayList<>();
     ApiGateway gateway = new ApiGateway(McpMode.FULL, () -> 4321) {
       @Override

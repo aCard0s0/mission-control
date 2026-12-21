@@ -666,7 +666,9 @@ redeploy overwrites that file, so an edit made to it on the agent does not survi
 `Mcp-Session-Id`, nothing remembered between calls — so `tools/list` works cold, without a prior
 `initialize`, and a restart or a second replica loses nothing. `GET` and `DELETE` are 405. A
 notification (no `id`) is a 202; a malformed body is a JSON-RPC error with HTTP 400, never a 5xx.
-A JSON-RPC batch array is refused (`-32600`).
+A JSON-RPC batch array is refused (`-32600`). The `MCP-Protocol-Version` header is not read: with
+no session there is no negotiated version to hold a request to, so a value this server does not
+know is answered like any other rather than with the 400 the 2025-06-18 transport asks for.
 
 Methods served: `initialize` (echoes the client's `protocolVersion` when supported, else the
 newest; capabilities are `tools` only), `notifications/*`, `ping`, `tools/list`, `tools/call`. An
@@ -692,6 +694,9 @@ Guards on `api_call`, whatever the mode:
   through it.
 - `method` is one of `GET`, `POST`, `PUT`, `PATCH`, `DELETE`.
 - `GET …/webhooks/{route}/secret` is refused: the one route whose purpose is to hand back a secret.
+  `POST …/webhooks/{route}/test` masks that secret if hermes prints it, and an MCP server's test
+  error has the server's own header and environment values taken out — on every caller, not only
+  this one.
 - A profile's `configYaml` is `null` in every answer, on the listing and on the ~20 writes that
   return a profile. The file holds MCP header and environment values in cleartext — an operator's
   inline ones, and the catalog's and templates' stored secrets, which connecting decrypts into it

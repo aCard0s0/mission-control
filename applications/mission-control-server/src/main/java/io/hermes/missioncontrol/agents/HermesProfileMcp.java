@@ -303,7 +303,7 @@ class HermesProfileMcp implements ContainerIdListener {
     McpTestResult result = probe.exitCode() == 0 && mcpProbeSucceeded(probeOutput)
         ? new McpTestResult(serverName, "connected", discoveredTools, latencyMs, null, checkedAt)
         : new McpTestResult(serverName, "error", discoveredTools, null,
-            probeError(probe.stdout(), probe.stderr()), checkedAt);
+            scrub(probeError(probe.stdout(), probe.stderr()), server), checkedAt);
     cache(cacheKey, entry, result);
     return result;
   }
@@ -321,6 +321,27 @@ class HermesProfileMcp implements ContainerIdListener {
   static boolean mcpProbeSucceeded(String output) {
     String clean = ANSI.matcher(output == null ? "" : output).replaceAll("");
     return MCP_CONNECTED.matcher(clean).find();
+  }
+
+  /**
+   * The probe's error line without the server's own header and environment values. Hermes
+   * chooses what a failed handshake prints, and a line quoting the request it sent would put a
+   * credential into a result that is cached, listed and shown. For {@code Bearer abc} the token
+   * alone is taken out too, since that is the part a client library is likeliest to quote.
+   */
+  static String scrub(String detail, Map<?, ?> server) {
+    String clean = detail;
+    for (String key : List.of("headers", "env")) {
+      if (!(server.get(key) instanceof Map<?, ?> values)) continue;
+      for (Object value : values.values()) {
+        String text = YamlValues.stringValue(value).trim();
+        String last = text.substring(text.lastIndexOf(' ') + 1);
+        // a value this short is a flag or a port, and blanking it would eat ordinary words
+        if (text.length() >= 8) clean = clean.replace(text, "...");
+        if (last.length() >= 8) clean = clean.replace(last, "...");
+      }
+    }
+    return clean;
   }
 
   private static String probeError(String stdout, String stderr) {
