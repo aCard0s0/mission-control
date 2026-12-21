@@ -15,7 +15,7 @@ curl -H "Authorization: Bearer $(./mc token)" http://localhost:8080/api/containe
 ```
 
 A request whose `Host` is neither loopback nor named in `MC_CORS_ORIGINS` is a 403, whatever it
-carries.
+carries. `POST /mcp` takes the same bearer token — see [MCP endpoint](#mcp-endpoint--the-api-as-two-tools-for-agents).
 
 ## Meta
 
@@ -655,6 +655,105 @@ an agent to reach for a skill that then failed to deploy is worse than not menti
 frontmatter is generated rather than authored — `HermesSkills.parseSkillMeta` has to parse it,
 and a description containing a colon would otherwise produce a skill hermes cannot read. A
 redeploy overwrites that file, so an edit made to it on the agent does not survive.
+
+## MCP endpoint — the API as two tools, for agents
+
+| Method & path | Notes |
+|---|---|
+| `POST /mcp` | JSON-RPC 2.0 over MCP Streamable HTTP. Same bearer token and `Host` rule as every route above |
+
+**Stateless.** Every request stands alone: the answer is a JSON body — no SSE stream, no
+`Mcp-Session-Id`, nothing remembered between calls — so `tools/list` works cold, without a prior
+`initialize`, and a restart or a second replica loses nothing. `GET` and `DELETE` are 405. A
+notification (no `id`) is a 202; a malformed body is a JSON-RPC error with HTTP 400, never a 5xx.
+A JSON-RPC batch array is refused (`-32600`). The `MCP-Protocol-Version` header is not read: with
+no session there is no negotiated version to hold a request to, so a value this server does not
+know is answered like any other rather than with the 400 the 2025-06-18 transport asks for.
+
+Methods served: `initialize` (echoes the client's `protocolVersion` when supported, else the
+newest; capabilities are `tools` only), `notifications/*`, `ping`, `tools/list`, `tools/call`. An
+unknown method is `-32601`. There are no resources and no prompts.
+
+**Two tools, not one per route.** The whole API above is reached through a gateway:
+
+| Tool | Arguments | Returns |
+|---|---|---|
+| `api_reference` | `{ query? }` | the live `METHOD path` routes matching `query`, then this document's sections that do. A query of several words matches what holds all of them, or any of them when nothing holds all. No query: the overview, the section index and every live route |
+| `api_call` | `{ method, path, query?, body? }` | `HTTP <status>` and the response body as text. `isError` is set at status ≥ 400. The body is capped at 100,000 characters and says so when it is cut |
+
+An agent reads `api_reference`, then calls `api_call` — `{ "method": "POST", "path": "/api/prompts",
+"body": { "title": "t", "body": "b" } }` is exactly `POST /api/prompts` above. The call goes back
+into this same server over loopback carrying the caller's own `Authorization` header, so every
+validation rule, error status and 401 is the controller's, not a copy of it.
+
+Guards on `api_call`, whatever the mode:
+
+- `path` must start `/api/`, is printable ASCII only, and may not contain `..`, `//`, a `.`
+  segment, `\`, `%`, `;`, `?` or `#` — query parameters go in `query`. The caller never supplies a
+  scheme or host. `/ws/terminal`, `/health`, `/config.js` and actuator are therefore unreachable
+  through it.
+- `method` is one of `GET`, `POST`, `PUT`, `PATCH`, `DELETE`.
+- `GET …/webhooks/{route}/secret` is refused: the one route whose purpose is to hand back a secret.
+  `POST …/webhooks/{route}/test` masks that secret if hermes prints it, and an MCP server's test
+  error has the server's own header and environment values taken out — on every caller, not only
+  this one.
+- A profile's `configYaml` is redacted in every answer, on the listing and on the ~20 writes that
+  return a profile. The file holds MCP header and environment values in cleartext — an operator's
+  inline ones, and the catalog's and templates' stored secrets, which connecting decrypts into it.
+  Over MCP it is re-rendered from its parsed form: comments gone (a stock file is ~125 KB of them,
+  more than the cap; redacted it is ~4 KB), and `<redacted-by-mission-control>` in place of every
+  value under a `headers`, `env` or `environment` block, every string under a key named like a
+  secret (`api_key`, `…token`, `…secret`, `password`, `authorization`, …) and the credentials
+  inside a URL. A `${NAME}` reference is left as it is. A file that does not parse is `null`.
+  The gateway marks its loopback request with `X-MC-Via-Mcp`, a header `api_call` gives the
+  caller no way to set or drop; the dashboard still gets the file byte for byte.
+- A write whose body contains that placeholder is refused, so a config read here cannot be saved
+  back over the real values. A profile whose config holds secrets therefore cannot be replaced
+  whole through `PUT …/config` from an agent; its settings are changed through their own routes.
+- The redaction goes by position and key name. A secret under a key that says nothing, or inside
+  an `args` list, is not recognised.
+
+`MC_MCP_MODE` picks how much of that is open: `full` (default), `read` — `GET` only, every other
+method refused by the tool — or `off`, where `/mcp` answers 404 as if it did not exist.
+
+```bash
+claude mcp add --transport http mission-control http://localhost:8080/mcp \
+  --header "Authorization: Bearer $(./mc token)"
+
+curl -s -H "Authorization: Bearer $(./mc token)" -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' http://localhost:8080/mcp
+```
+
+**Whoever holds the token already owns the host**, because `POST /api/containers` mounts and
+`/ws/terminal` execs; the gateway adds no reach the token did not have.
+
+**`read` is a guard rail, not access control.** It stops a cooperative agent's `api_call` from
+mutating anything, and that is all: the agent still carries the full `MC_AUTH_TOKEN`, so one that
+also has a shell or an HTTP tool can `curl -X POST` the REST API directly. What `read` mode
+returns — logs, session histories — is text other parties wrote, so do not count on it to contain
+an agent that reads untrusted content. A separate read-only token would be the real boundary and
+does not exist yet.
+
+A write that outlives the client's own timeout still completes: the server holds a call for up to
+10 minutes, a client may give up sooner, and `notifications/cancelled` is accepted and ignored.
+The tool description and `instructions` tell the agent to `GET` the resource before sending a
+write again.
+
+At most 32 `api_call`s run at once; the next is refused with a tool error rather than queued,
+because each holds one server thread while its loopback request needs another.
+
+**Why a gateway over the REST API rather than a tool per route.** ~150 hand-declared tools would
+be a second copy of this document that drifts the first time a route is renamed, and would
+re-state each controller's validation in a schema that can only be a subset of it. Two tools
+over the real routes cannot drift, and a route added here is reachable the same day with no MCP
+change. `api_reference` reads the `docs/api.md` bundled into the jar, so changing this file
+changes what an agent is told.
+
+**Why a hand-rolled controller rather than a framework transport.** `AccessToken` guards by
+handler type, so a plain `@RestController` is closed by default. Spring AI's WebMVC transport
+registers a `RouterFunction`, which that interceptor would let through unauthenticated. With two
+tools the protocol is five methods; the SDK is test-scope only, where it drives the booted app
+as a client.
 
 ## Roadmap (not implemented)
 

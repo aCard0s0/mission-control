@@ -1,5 +1,6 @@
 package io.hermes.missioncontrol.agents.api;
 
+import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import java.util.List;
 
 public record AgentProfileDto(
@@ -14,7 +15,7 @@ public record AgentProfileDto(
     String cwd,
     String soul,
     String memoryMd,
-    String configYaml,
+    @JsonSerialize(using = RedactedOverMcp.class) String configYaml,
     List<SkillDto> skills,
     List<AgentMcpServerDto> mcp,
     List<IntegrationDto> integrations,

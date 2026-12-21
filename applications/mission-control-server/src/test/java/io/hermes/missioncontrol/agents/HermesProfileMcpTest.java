@@ -419,4 +419,24 @@ class HermesProfileMcpTest {
     servers.put(name, server);
     return root;
   }
+
+  @Test
+  void aProbeErrorNeverQuotesTheServersOwnHeadersOrEnvironment() {
+    // hermes chooses the error line; one that repeats the request would cache a credential in
+    // the test result and show it in every listing after
+    Map<String, Object> server = Map.of(
+        "headers", Map.of("Authorization", "Bearer tok-0123456789abcdef", "X-Mode", "fast"),
+        "env", Map.of("API_KEY", "sk-live-0123456789", "PORT", "8080"));
+
+    assertEquals("401 for header 'Authorization: ...'",
+        HermesProfileMcp.scrub("401 for header 'Authorization: Bearer tok-0123456789abcdef'", server));
+    assertEquals("rejected token ... (bearer)",
+        HermesProfileMcp.scrub("rejected token tok-0123456789abcdef (bearer)", server));
+    assertEquals("spawn failed with API_KEY=...",
+        HermesProfileMcp.scrub("spawn failed with API_KEY=sk-live-0123456789", server));
+    // short values are not secrets, and blanking them would eat the message
+    assertEquals("connection refused on port 8080, fast mode",
+        HermesProfileMcp.scrub("connection refused on port 8080, fast mode", server));
+    assertEquals("timed out", HermesProfileMcp.scrub("timed out", Map.of("url", "http://x")));
+  }
 }

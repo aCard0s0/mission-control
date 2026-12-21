@@ -1,7 +1,6 @@
 package io.hermes.missioncontrol.contract;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -130,16 +129,14 @@ class HttpSurfaceTest {
   }
 
   @Test
-  void theBareApiPrefixFallsToTheShellWhichIsHarmlessButWorthKnowing() {
-    // pinned as observed rather than asserted as desirable: '/api/' with a trailing slash is the
-    // one API-looking path the fallback does answer with HTML. No client requests it — every real
-    // call names a resource — and the paths that matter 404 above. If that ever stops being true,
-    // this failing is the notice.
-    assertDoesNotThrow(() -> {
-      MvcResult result = mvc.perform(get("/api/")).andReturn();
-      assertEquals(200, result.getResponse().getStatus());
-      assertTrue(result.getResponse().getContentAsString().contains("angular-shell-placeholder"));
-    });
+  void theBareApiPrefixIs404AndNotTheShell() throws Exception {
+    // this used to be pinned as a harmless 200 because no client asked for '/api/'. The MCP
+    // gateway is one that can: api_call accepts the path, and a 200 of HTML reached the agent as
+    // a success
+    MvcResult result = mvc.perform(get("/api/").header("Authorization", "Bearer " + token)).andReturn();
+
+    assertEquals(404, result.getResponse().getStatus());
+    assertFalse(result.getResponse().getContentAsString().contains("angular-shell-placeholder"));
   }
 
   @Test

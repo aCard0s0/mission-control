@@ -71,6 +71,23 @@ class SpaFallbackResolverTest {
     assertEquals("index.html", resolve("config.js.map", bundled).getFilename());
   }
 
+  @Test
+  void theMcpEndpointIsNeverAnsweredWithTheShell() throws Exception {
+    // with MC_MCP_MODE=off the route is gone; an agent must get a 404, not an HTML page it
+    // cannot parse as JSON-RPC
+    assertNull(resolve("mcp", bundled));
+    // only that exact path: a dashboard route that merely starts with it is still the app
+    assertEquals("index.html", resolve("mcp-servers", bundled).getFilename());
+  }
+
+  @Test
+  void theBareApiRootIsNotTheShellEither() throws Exception {
+    // /api/ reaches the resolver as "api"; answered with the shell it is a 200 full of HTML,
+    // which api_call hands to an agent as a success
+    assertNull(resolve("api", bundled));
+    assertEquals("index.html", resolve("apiary", bundled).getFilename());
+  }
+
   private Resource resolve(String path, Resource location) throws IOException {
     return WebConfig.resolveSpaPath(path, location);
   }

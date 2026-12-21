@@ -74,6 +74,11 @@ mc:
   # The combined image overrides this to its persisted /data volume.
   mcp-stack-dir: ${MC_MCP_STACK_DIR:./data/mcp-stacks}
   version: 0.1.0
+  # POST /mcp, the API as two tools for agents: off | read | full. Default full because the
+  # endpoint takes the same token as the API, so it grants nothing the token did not; read is
+  # for an agent that should look but not touch. Anything else fails startup.
+  mcp:
+    mode: ${MC_MCP_MODE:full}
   # AES key material for encrypting profile-template secrets at rest. Required: the
   # app fails to start when unset unless allow-dev-key is true (local dev only).
   secret-key: ${MC_SECRET_KEY:}

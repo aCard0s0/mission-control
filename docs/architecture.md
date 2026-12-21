@@ -11,7 +11,7 @@ Guiding principle (see [mission_control_guidelines.md](mission_control_guideline
 mission-control/
 ├── applications/
 │   ├── mission-control-fe/        Angular 22 dashboard (zoneless, signals, GSAP)
-│   └── mission-control-server/    Spring Boot 3.5 backend (Java 24)
+│   └── mission-control-server/    Spring Boot 3.5 backend (Java 24); `mcpendpoint/` serves the API to agents at `POST /mcp`
 ├── deploy/                        compose stack — tailscale sidecar + app
 │   ├── compose.yml                base stack: no host ports, userspace sidecar
 │   ├── compose.local.yml          opt-in loopback port (./mc start --local)
@@ -313,6 +313,7 @@ WebSocket frames carry raw terminal bytes; a text frame (`{"type":"resize",…}`
 | `MC_SECRET_KEY` | required | AES key for encrypted template secrets; `./mc` creates and reuses it automatically |
 | `MC_SECRET_KEY_PREVIOUS` | empty | prior key accepted temporarily during rotation |
 | `MC_AUTH_TOKEN` | required | the access token every API call and terminal must present, 32+ characters of `A-Za-z0-9_-`; `./mc` creates it, `./mc token` prints it |
+| `MC_MCP_MODE` | `full` | what `POST /mcp` lets an agent do: `full`, `read` (GET only) or `off` (404). Unknown value fails startup |
 | `MC_CORS_ORIGINS` | the `ng serve` origins | where the dashboard is served from. Origins allowed to write, and (with loopback) the only `Host` names answered |
 | `MC_LOG_LEVEL` | `INFO` | level for `io.hermes.missioncontrol` only; `DEBUG` adds per-operation detail without turning on the libraries' own logging |
 
@@ -414,6 +415,15 @@ way a webhook listener is reachable.
   carries it as a WebSocket subprotocol, since a browser cannot set a header on a socket.
 - **A request for a `Host` the dashboard is not served under is a 403** (`web/HostGuard`), which
   is what stops DNS rebinding. The names come from `MC_CORS_ORIGINS`, plus loopback.
+- **`POST /mcp` hands an agent the whole API** through two tools (`mcpendpoint/`, [api.md](api.md#mcp-endpoint--the-api-as-two-tools-for-agents)).
+  It reuses `MC_AUTH_TOKEN` and calls back into the server over loopback, so each route's own
+  checks run. Whoever holds the token already owns the Docker host — deploy, mounts and the
+  terminal are all behind it — and MCP changes nothing about that. `MC_MCP_MODE=read` limits the
+  tool to `GET` — a guard rail for a cooperative agent, not a boundary, since the agent still
+  holds the token and can call the REST API directly; `off` unmounts the route (404). The webhook secret route is refused in every mode.
+- `HostGuard` applies to `/mcp` like any route: `Host` must be loopback or named in
+  `MC_CORS_ORIGINS`. An agent in a container reaching Mission Control as
+  `host.docker.internal:8080` needs that name (with the port) listed, or it gets a 403.
 - Remote hosts are plain `tcp://`; TLS daemon sockets are not implemented yet.
 - Managed MCP lifecycle uses the Docker CLI Compose plugin inside the Mission
   Control image. Only the `mission-control-mcp` project is owned; project-label

@@ -251,8 +251,12 @@ public class HermesWebhooks {
   public String test(DockerHostRef host, String containerId, String profileName, String route) {
     requireRoute(route);
     requirePlatformEnabled(host, containerId, profileName);
-    return requireKnownRoute(
+    String output = requireKnownRoute(
         cli.stdout(host, containerId, profileName, List.of("webhook", "test", route)), route);
+    // what hermes prints here is its own business and changes with its releases; the route's
+    // secret has one endpoint, and this is not it
+    String secret = subscriptions(host, containerId, profileName).path(route).path("secret").asText("");
+    return secret.isBlank() ? output : output.replace(secret, Secrets.mask(secret));
   }
 
   /**
