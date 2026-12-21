@@ -80,6 +80,14 @@ class SpaFallbackResolverTest {
     assertEquals("index.html", resolve("mcp-servers", bundled).getFilename());
   }
 
+  @Test
+  void theBareApiRootIsNotTheShellEither() throws Exception {
+    // /api/ reaches the resolver as "api"; answered with the shell it is a 200 full of HTML,
+    // which api_call hands to an agent as a success
+    assertNull(resolve("api", bundled));
+    assertEquals("index.html", resolve("apiary", bundled).getFilename());
+  }
+
   private Resource resolve(String path, Resource location) throws IOException {
     return WebConfig.resolveSpaPath(path, location);
   }

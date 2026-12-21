@@ -47,10 +47,30 @@ public class McpEndpointController {
   static final int METHOD_NOT_FOUND = -32601;
   static final int INVALID_PARAMS = -32602;
 
-  private static final String INSTRUCTIONS =
-      "Mission Control operates Hermes agent containers on Docker hosts. Its whole REST API is "
-          + "reachable through two tools: call api_reference first to find the route and its "
-          + "body shape, then api_call to run it.";
+  /** What a client puts in front of its model for the whole session, so it is the playbook and
+   *  not a greeting. Claude Code cuts it at 4096 characters. */
+  static final String INSTRUCTIONS = """
+      Mission Control operates Hermes agent containers on Docker hosts. Its whole REST API is \
+      reachable through two tools: api_reference to find a route, api_call to run it.
+
+      Finding a route: api_reference with no query lists every route; with a query (a few words, \
+      or a path such as /api/agents) it returns the matching routes and their documentation, \
+      including the request body.
+
+      Getting around: GET /api/hosts gives the host ids. GET /api/containers gives the containers; \
+      a container's id is the {id} or {containerId} of other paths. GET /api/agents with query \
+      {hostId, containerId} gives the profiles (the "agents") inside one container; a profile's \
+      name is the {name} in /api/agents/{hostId}/{containerId}/{name}/... . Logs are at \
+      /api/containers/{hostId}/{id}/logs and /api/agents/{hostId}/{containerId}/{name}/logs.
+
+      Errors: a 400 names the field that is missing or wrong, so fix the call and send it again.
+
+      Writes: POST, PUT, PATCH and DELETE act on real containers and there is no undo. Deploy and \
+      update block for minutes. If a write times out or the connection drops, it may still have \
+      happened: GET the resource to find out before sending it again.
+
+      Secrets: a profile's configYaml is always null here because the file holds credentials, \
+      and a webhook's signing secret is not served; both are read in the dashboard.""";
 
   private final ObjectMapper json;
   private final McpMode mode;
@@ -155,7 +175,7 @@ public class McpEndpointController {
         {"tools": [
           {
             "name": "api_reference",
-            "description": "Read the Mission Control API reference. With no query: an overview (authentication, error shape) and the list of sections. With a query (a word such as 'agents' or 'webhooks', or a path such as /api/containers): every section of the reference mentioning it, with each route's method, path, request body and response, plus the matching routes this server actually serves. Call this before api_call to learn a route's exact path and body.",
+            "description": "Read the Mission Control API reference. With no query: an overview (authentication, error shape), the list of sections and every route this server serves. With a query (a few words such as 'container logs', or a path such as /api/containers): the matching routes, then every section of the reference mentioning all of the words, with each route's method, path, request body and response. Call this before api_call to learn a route's exact path and body.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -166,7 +186,7 @@ public class McpEndpointController {
           },
           {
             "name": "api_call",
-            "description": "Call one Mission Control REST route and get back 'HTTP <status>', a blank line, then the response body (usually JSON). Use api_reference first to find the route. A status of 400 or more comes back as an error result carrying the server's {\\"error\\": ...} message. Long operations (deploy, update) block until they finish, up to 10 minutes. Bodies over 100 KB are cut.%s",
+            "description": "Call one Mission Control REST route and get back 'HTTP <status>', a blank line, then the response body (usually JSON). Use api_reference first to find the route. A status of 400 or more comes back as an error result carrying the server's {\\"error\\": ...} message. Long operations (deploy, update) block until they finish, up to 10 minutes; if a write times out on your side it may still have happened, so GET the resource before sending it again. Bodies over 100,000 characters are cut. A profile's configYaml is always null here.%s",
             "inputSchema": {
               "type": "object",
               "properties": {

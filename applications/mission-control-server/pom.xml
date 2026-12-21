@@ -93,28 +93,38 @@
   </dependencies>
 
   <build>
-    <!-- Declaring resources replaces Maven's default, so src/main/resources is restated. The
-         second entry bundles the API reference the MCP endpoint's api_reference tool serves:
-         the document humans read, so an agent is never told a second, drifting version. -->
-    <!-- Declaring resources replaces the parent's, including its @token@ filtering of
-         application*.yml. Nothing here uses that today; add <filtering> back before writing
-         @project.version@ into application.yml. -->
-    <resources>
-      <resource>
-        <directory>src/main/resources</directory>
-      </resource>
-      <resource>
-        <directory>${project.basedir}/../../docs</directory>
-        <includes>
-          <include>api.md</include>
-        </includes>
-        <targetPath>mcp</targetPath>
-      </resource>
-    </resources>
     <plugins>
       <plugin>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-maven-plugin</artifactId>
+      </plugin>
+      <!-- Bundles the API reference the MCP endpoint's api_reference tool serves: the document
+           humans read, so an agent is never told a second, drifting version. A copy of its own
+           rather than a <resources> entry, which would replace the parent's list and with it the
+           @token@ filtering of application*.yml. -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-resources-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>bundle-api-reference</id>
+            <phase>process-resources</phase>
+            <goals>
+              <goal>copy-resources</goal>
+            </goals>
+            <configuration>
+              <outputDirectory>${project.build.outputDirectory}/mcp</outputDirectory>
+              <resources>
+                <resource>
+                  <directory>${project.basedir}/../../docs</directory>
+                  <includes>
+                    <include>api.md</include>
+                  </includes>
+                </resource>
+              </resources>
+            </configuration>
+          </execution>
+        </executions>
       </plugin>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>

@@ -28,8 +28,9 @@ responses, no SSE, no session id.
 ## Shape
 
 - `McpEndpointController` — `POST /mcp`, JSON-RPC parsing and the five methods
-- `ApiGateway` — `api_call`: path guard (`/api/` only), method allowlist, mode, secret-route deny, 100 KB cap
-- `ApiReference` — `api_reference`: sections of `docs/api.md` bundled into the jar at `classpath:/mcp/api.md`, plus the live route list
+- `ApiGateway` — `api_call`: path guard (`/api/` only), method allowlist, mode, secret-route deny, 100,000-character cap; marks its loopback request with `X-MC-Via-Mcp`
+- `agents/api/OmittedOverMcp` — writes a profile's `configYaml` as `null` on a request carrying that header
+- `ApiReference` — `api_reference`: the live route list, plus sections of `docs/api.md` bundled into the jar at `classpath:/mcp/api.md`
 - `McpMode` — `off | read | full` from `MC_MCP_MODE`, default `full`; `off` leaves the controller unregistered (404)
 
 ## Connected to

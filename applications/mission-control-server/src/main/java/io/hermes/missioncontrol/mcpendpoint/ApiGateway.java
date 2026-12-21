@@ -1,6 +1,7 @@
 package io.hermes.missioncontrol.mcpendpoint;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import io.hermes.missioncontrol.agents.api.OmittedOverMcp;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URI;
@@ -59,9 +60,10 @@ public class ApiGateway {
   /**
    * Routes whose purpose is to hand back a secret, refused in every mode. The webhook HMAC secret
    * is the only one: setup, credentials, templates and the MCP catalog mask or omit values. A
-   * profile's raw {@code config.yaml} (in the agent listing) is not listed: it is the editable
-   * document itself and carries a secret only where an operator typed one inline. Matched on any
-   * method — only GET is mapped there anyway.
+   * profile's raw {@code config.yaml} is the other place secrets sit in cleartext, and about
+   * twenty routes return it; that one is left out of the response instead ({@link OmittedOverMcp}),
+   * since no path rule could name them all. Matched on any method — only GET is mapped there
+   * anyway.
    */
   private static final List<Pattern> SECRET_ROUTES = List.of(
       Pattern.compile("^/api/.*/webhooks/[^/]+/secret/?$", Pattern.DOTALL));
@@ -148,7 +150,8 @@ public class ApiGateway {
     }
 
     JsonNode body = arguments.get("body");
-    HttpRequest.Builder request = HttpRequest.newBuilder(uri).timeout(TIMEOUT);
+    HttpRequest.Builder request = HttpRequest.newBuilder(uri).timeout(TIMEOUT)
+        .header(OmittedOverMcp.HEADER, "1");
     try {
       if (authorization != null) request.header(HttpHeaders.AUTHORIZATION, authorization);
     } catch (IllegalArgumentException e) {

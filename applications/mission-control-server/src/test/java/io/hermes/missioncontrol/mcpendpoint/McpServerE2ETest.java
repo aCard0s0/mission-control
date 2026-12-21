@@ -1,5 +1,7 @@
 package io.hermes.missioncontrol.mcpendpoint;
 
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -57,6 +59,10 @@ class McpServerE2ETest {
 
   @Autowired
   private MockMvc mvc;
+
+  @Autowired
+  @Qualifier("requestMappingHandlerMapping")
+  private RequestMappingHandlerMapping mappings;
 
   private McpSyncClient client;
 
@@ -127,6 +133,27 @@ class McpServerE2ETest {
     assertFalse(Boolean.TRUE.equals(deleted.isError()), text(deleted));
     assertFalse(bodyOf(apiCall(Map.of("method", "GET", "path", "/api/prompts"))).contains(title),
         "the prompt survived its DELETE");
+  }
+
+  @Test
+  void theRouteThatServesAWebhookSecretIsRefusedWhereverItIsMapped() {
+    client.initialize();
+    // the gateway refuses by path, so the path is taken from the handler: renaming the route
+    // without touching the gateway would otherwise leave every test green and the secret served
+    List<String> patterns = mappings.getHandlerMethods().entrySet().stream()
+        .filter(e -> e.getValue().getBeanType().getSimpleName().equals("AgentWebhooksController")
+            && e.getValue().getMethod().getName().equals("secret"))
+        .flatMap(e -> e.getKey().getPatternValues().stream())
+        .toList();
+    assertEquals(1, patterns.size(), "the handler that returns the secret has moved: " + patterns);
+
+    McpSchema.CallToolResult result = apiCall(Map.of("method", "GET",
+        "path", patterns.getFirst().replaceAll("\\{[^}]+}", "x")));
+
+    assertTrue(Boolean.TRUE.equals(result.isError()), text(result));
+    // refused by the gateway, not answered by the controller with some status
+    assertFalse(text(result).startsWith("HTTP "), text(result));
+    assertTrue(text(result).contains("secret"), text(result));
   }
 
   @Test

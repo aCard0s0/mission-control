@@ -77,7 +77,8 @@ public class WebConfig implements WebMvcConfigurer {
   static Resource resolveSpaPath(String path, Resource location) throws IOException {
     Resource resource = location.createRelative(path);
     if (resource.exists() && resource.isReadable()) return resource;
-    if (path.startsWith("api/") || path.equals("health") || path.equals("config.js")
+    // "api" alone is what /api/ arrives as: the trailing slash is gone by the time it gets here
+    if (path.startsWith("api/") || path.equals("api") || path.equals("health") || path.equals("config.js")
         // with MC_MCP_MODE=off an agent must meet a 404 there, not an HTML page it cannot parse
         || path.equals("mcp")) return null;
     Resource shell = location.createRelative("index.html");

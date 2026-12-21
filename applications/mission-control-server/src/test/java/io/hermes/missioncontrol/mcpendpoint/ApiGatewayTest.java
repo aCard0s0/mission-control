@@ -10,6 +10,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import io.hermes.missioncontrol.agents.api.OmittedOverMcp;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
@@ -300,6 +301,19 @@ class ApiGatewayTest {
     full().call(get("/api/containers"), "Bearer s3cret-token");
 
     assertEquals("Bearer s3cret-token", seen.getFirst().headers().getFirst("Authorization"));
+  }
+
+  @Test
+  void everyLoopbackRequestSaysItCameThroughTheGateway() {
+    // the marker is what keeps a profile's config.yaml, and the secrets in it, out of the answer;
+    // one call without it hands the whole file to the agent
+    full().call(get("/api/agents"), "Bearer t");
+    full().call(args("{\"method\":\"PUT\",\"path\":\"/api/agents/h/c/p/config\",\"body\":{}}"), null);
+
+    assertEquals(2, seen.size());
+    for (Seen request : seen) {
+      assertEquals("1", request.headers().getFirst(OmittedOverMcp.HEADER), request.method());
+    }
   }
 
   @Test

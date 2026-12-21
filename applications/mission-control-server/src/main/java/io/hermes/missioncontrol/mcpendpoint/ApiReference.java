@@ -9,6 +9,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 /**
  * The {@code api_reference} tool: {@code docs/api.md} as sections, plus the routes this server
@@ -72,20 +73,33 @@ public class ApiReference {
   /**
    * Answers one {@code api_reference} call.
    *
-   * @param query null or blank for the overview: the preamble, the Access section and the index
-   *              of section titles. Otherwise every section and route containing it, ignoring
-   *              case.
+   * @param query null or blank for the overview: the preamble, the Access section, the index of
+   *              section titles and every live route. Otherwise the routes and sections
+   *              containing every word of it, ignoring case — or, when nothing holds them all,
+   *              any of them: an agent asks "list containers", not a substring of the document.
    */
   public String lookup(String query) {
     if (query == null || query.isBlank()) return overview();
 
-    String needle = query.trim().toLowerCase(Locale.ROOT);
+    List<String> terms = List.of(query.trim().toLowerCase(Locale.ROOT).split("\\s+"));
+    List<String> liveRoutes = routes.get().stream().sorted().distinct().toList();
+    boolean all = Stream.concat(sections.stream(), liveRoutes.stream())
+        .anyMatch(text -> matches(text, terms, true));
+
     StringBuilder out = new StringBuilder();
     if (preamble == null) out.append(NOT_BUNDLED).append("\n\n");
 
+    // routes first: they are the short answer, and the sections after them can be cut
+    List<String> liveMatches = liveRoutes.stream().filter(r -> matches(r, terms, all)).toList();
+    if (!liveMatches.isEmpty()) {
+      out.append("## Live routes matching '").append(query.trim()).append("'\n\n");
+      liveMatches.forEach(route -> out.append(route).append('\n'));
+      out.append('\n');
+    }
+
     int matched = 0;
     for (String section : sections) {
-      if (!section.toLowerCase(Locale.ROOT).contains(needle)) continue;
+      if (!matches(section, terms, all)) continue;
       matched++;
       if (out.length() + section.length() > MAX_CHARS) {
         out.append("[more sections match but were cut at ").append(MAX_CHARS)
@@ -95,14 +109,6 @@ public class ApiReference {
       out.append(section).append('\n');
     }
 
-    List<String> liveMatches = routes.get().stream()
-        .filter(route -> route.toLowerCase(Locale.ROOT).contains(needle))
-        .sorted().distinct().toList();
-    if (!liveMatches.isEmpty()) {
-      out.append("## Live routes matching '").append(query.trim()).append("'\n\n");
-      liveMatches.forEach(route -> out.append(route).append('\n'));
-    }
-
     if (matched == 0 && liveMatches.isEmpty()) {
       out.append("Nothing matches '").append(query.trim()).append("'.\n\n");
       appendIndex(out);
@@ -110,17 +116,28 @@ public class ApiReference {
     return out.toString();
   }
 
+  private static boolean matches(String text, List<String> terms, boolean all) {
+    String lower = text.toLowerCase(Locale.ROOT);
+    return all ? terms.stream().allMatch(lower::contains) : terms.stream().anyMatch(lower::contains);
+  }
+
   private String overview() {
     StringBuilder out = new StringBuilder();
     if (preamble == null) {
-      out.append(NOT_BUNDLED).append("\n\n## Live routes\n\n");
-      routes.get().stream().sorted().distinct().forEach(route -> out.append(route).append('\n'));
-      return out.toString();
+      out.append(NOT_BUNDLED).append("\n\n");
+    } else {
+      out.append(preamble);
+      sections.stream().filter(s -> s.startsWith("## Access")).findFirst()
+          .ifPresent(access -> out.append(access).append('\n'));
+      appendIndex(out);
     }
-    out.append(preamble);
-    sections.stream().filter(s -> s.startsWith("## Access")).findFirst()
-        .ifPresent(access -> out.append(access).append('\n'));
-    appendIndex(out);
+    // every route, not just the titles: most paths can be called from this list alone, and an
+    // agent that has to guess a search word for each one gives up or invents a path
+    List<String> liveRoutes = routes.get().stream().sorted().distinct().toList();
+    if (!liveRoutes.isEmpty()) {
+      out.append("\n## Live routes\n\n");
+      liveRoutes.forEach(route -> out.append(route).append('\n'));
+    }
     return out.toString();
   }
 

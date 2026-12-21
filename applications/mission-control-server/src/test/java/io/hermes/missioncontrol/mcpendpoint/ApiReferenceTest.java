@@ -80,6 +80,42 @@ class ApiReferenceTest {
   }
 
   @Test
+  void aQueryOfSeveralWordsFindsWhatHoldsAllOfThemInAnyOrder() {
+    // an agent asks "list containers", which is no substring of the document
+    String out = reference.lookup("lists  CONTAINERS");
+
+    assertTrue(out.contains("## Containers"), out);
+    assertFalse(out.contains("## Webhooks"), out);
+    assertFalse(out.contains("Nothing matches"), out);
+  }
+
+  @Test
+  void whenNothingHoldsEveryWordAnyOfThemIsEnough() {
+    // "restart" is nowhere; refusing the whole query for it would send the agent off guessing
+    String out = reference.lookup("restart webhooks");
+
+    assertTrue(out.contains("## Webhooks"), out);
+    assertTrue(out.contains("POST /api/webhooks"), out);
+    assertFalse(out.contains("## Containers"), out);
+  }
+
+  @Test
+  void theMatchingRoutesComeBeforeTheSectionsThatCanBeCut() {
+    String out = reference.lookup("containers");
+
+    assertTrue(out.startsWith("## Live routes matching 'containers'\n\nGET /api/containers\n"), out);
+    assertTrue(out.indexOf("## Live routes") < out.indexOf("## Containers"), out);
+  }
+
+  @Test
+  void theOverviewListsEveryRouteSoMostCallsNeedNoSearch() {
+    String out = reference.lookup(null);
+
+    assertTrue(out.endsWith(
+        "## Live routes\n\nGET /api/containers\nGET /api/hosts\nPOST /api/webhooks\n"), out);
+  }
+
+  @Test
   void aQueryMatchesTheBodyOfASectionNotJustItsTitle() {
     String out = reference.lookup("bearer");
 
@@ -92,7 +128,8 @@ class ApiReferenceTest {
     String out = reference.lookup("/api/containers");
 
     assertTrue(out.contains("## Live routes matching '/api/containers'\n\nGET /api/containers\n"));
-    String live = out.substring(out.indexOf("## Live routes"));
+    // the route list alone: the sections now follow it, and one of them quotes the route
+    String live = out.substring(0, out.indexOf("## Containers"));
     assertEquals(1, live.split("GET /api/containers", -1).length - 1, "duplicates collapsed");
   }
 

@@ -676,8 +676,8 @@ unknown method is `-32601`. There are no resources and no prompts.
 
 | Tool | Arguments | Returns |
 |---|---|---|
-| `api_reference` | `{ query? }` | this document's sections matching `query`, plus the live `METHOD path` list the server maps. No query: the section index |
-| `api_call` | `{ method, path, query?, body? }` | `HTTP <status>` and the response body as text. `isError` is set at status ≥ 400. The body is capped at 100 KB and says so when it is cut |
+| `api_reference` | `{ query? }` | the live `METHOD path` routes matching `query`, then this document's sections that do. A query of several words matches what holds all of them, or any of them when nothing holds all. No query: the overview, the section index and every live route |
+| `api_call` | `{ method, path, query?, body? }` | `HTTP <status>` and the response body as text. `isError` is set at status ≥ 400. The body is capped at 100,000 characters and says so when it is cut |
 
 An agent reads `api_reference`, then calls `api_call` — `{ "method": "POST", "path": "/api/prompts",
 "body": { "title": "t", "body": "b" } }` is exactly `POST /api/prompts` above. The call goes back
@@ -686,11 +686,18 @@ validation rule, error status and 401 is the controller's, not a copy of it.
 
 Guards on `api_call`, whatever the mode:
 
-- `path` must start `/api/` and may not contain `..`, `//`, `\`, `%`, `;` or a control character;
-  the caller never supplies a scheme or host. `/ws/terminal`, `/health`, `/config.js` and actuator
-  are therefore unreachable through it.
+- `path` must start `/api/`, is printable ASCII only, and may not contain `..`, `//`, a `.`
+  segment, `\`, `%`, `;`, `?` or `#` — query parameters go in `query`. The caller never supplies a
+  scheme or host. `/ws/terminal`, `/health`, `/config.js` and actuator are therefore unreachable
+  through it.
 - `method` is one of `GET`, `POST`, `PUT`, `PATCH`, `DELETE`.
-- `GET …/webhooks/{route}/secret` is refused: the one route that hands back a secret in full.
+- `GET …/webhooks/{route}/secret` is refused: the one route whose purpose is to hand back a secret.
+- A profile's `configYaml` is `null` in every answer, on the listing and on the ~20 writes that
+  return a profile. The file holds MCP header and environment values in cleartext — an operator's
+  inline ones, and the catalog's and templates' stored secrets, which connecting decrypts into it
+  — and a stock one is ~125 KB, more than the cap. The gateway marks its loopback request with
+  `X-MC-Via-Mcp`, a header `api_call` gives the caller no way to set or drop; the dashboard is
+  unaffected. There is no redacted read of the file over MCP yet.
 
 `MC_MCP_MODE` picks how much of that is open: `full` (default), `read` — `GET` only, every other
 method refused by the tool — or `off`, where `/mcp` answers 404 as if it did not exist.
@@ -712,6 +719,11 @@ also has a shell or an HTTP tool can `curl -X POST` the REST API directly. What 
 returns — logs, session histories — is text other parties wrote, so do not count on it to contain
 an agent that reads untrusted content. A separate read-only token would be the real boundary and
 does not exist yet.
+
+A write that outlives the client's own timeout still completes: the server holds a call for up to
+10 minutes, a client may give up sooner, and `notifications/cancelled` is accepted and ignored.
+The tool description and `instructions` tell the agent to `GET` the resource before sending a
+write again.
 
 At most 32 `api_call`s run at once; the next is refused with a tool error rather than queued,
 because each holds one server thread while its loopback request needs another.
