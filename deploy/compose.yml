@@ -161,6 +161,8 @@ services:
       MC_SECRET_KEY_PREVIOUS: ${MC_SECRET_KEY_PREVIOUS:-}
       # Required on every API call and terminal. `./mc token` prints it.
       MC_AUTH_TOKEN: ${MC_AUTH_TOKEN:?set by ./mc}
+      # POST /mcp for agents: full (default), read (GET only) or off (404).
+      MC_MCP_MODE: ${MC_MCP_MODE:-full}
       # The origin this app is SERVED from has to be in its CORS allowlist.
       # Spring answers 403 to any request with an unlisted Origin before the
       # handler runs, and browsers attach Origin to every non-GET request —

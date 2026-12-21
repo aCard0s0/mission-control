@@ -16,6 +16,8 @@ COPY applications/mission-control-server/pom.xml ./
 RUN mvn -q -B dependency:go-offline
 COPY applications/mission-control-server/src ./src
 COPY --from=fe-build /fe/dist/mission-control/browser ./src/main/resources/static
+# the API reference the MCP endpoint serves; the pom reads it from ../../docs, which is /docs here
+COPY docs/api.md /docs/api.md
 # the static config.js is a dev artifact — /config.js is served dynamically
 RUN rm -f ./src/main/resources/static/config.js && mvn -q -B package
 

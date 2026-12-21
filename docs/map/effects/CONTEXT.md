@@ -8,6 +8,7 @@ disagree, **the card is the one to fix**.
 | Changing | Open these | The thing people miss |
 |---|---|---|
 | an HTTP route (path or method) | [api-contract](../objects/dashboard/api-contract.md) | three places, one commit: the FE client, the controller, and a row in `docs/api.md`. `api-contract.txt` regenerates from the FE suite; CI fails if it drifts, and `ApiDocCoverageTest` fails if the route is undocumented. |
+| the MCP endpoint, or `docs/api.md` | [mcp-endpoint](../objects/dashboard/mcp-endpoint.md) | a new REST route needs **no** MCP change — `api_call` reaches it already. But `docs/api.md` is bundled into the jar as `api_reference`'s text, so editing it changes what agents are told. |
 | a response shape | [api-contract](../objects/dashboard/api-contract.md), `core/store/wire-mappers.ts` | `ApiContractTest` pins JSON keys separately from the route contract. |
 | a **generic** in `core/api` | [api-contract](../objects/dashboard/api-contract.md) | `ApiContractTest` reads every `Promise<X>` in that folder as a wire type and fails on one it cannot pin — a type *parameter* lands there too. It excludes the letter `T`, which is why `ApiHttp.req` and `CrudApi` both use it. The FE suite passes either way: this is a **backend** test reading frontend source, so run `mvn test` for a frontend-only change here. |
 | a `mc.*` container label or the volume prefix | [container](../objects/docker/container.md) | four classes read it — deployer, upgrader, lifecycle, inventory. That is why `ManagedContainer` exists. |

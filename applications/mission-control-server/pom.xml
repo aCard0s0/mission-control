@@ -81,9 +81,36 @@
       <artifactId>spring-boot-starter-test</artifactId>
       <scope>test</scope>
     </dependency>
+    <!-- the official MCP client, so McpServerE2ETest proves /mcp against an implementation of
+         the protocol that is not ours. The Jackson 2 binding, not the bare `mcp` artifact,
+         which pulls Jackson 3. -->
+    <dependency>
+      <groupId>io.modelcontextprotocol.sdk</groupId>
+      <artifactId>mcp-json-jackson2</artifactId>
+      <version>2.2.1</version>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
 
   <build>
+    <!-- Declaring resources replaces Maven's default, so src/main/resources is restated. The
+         second entry bundles the API reference the MCP endpoint's api_reference tool serves:
+         the document humans read, so an agent is never told a second, drifting version. -->
+    <!-- Declaring resources replaces the parent's, including its @token@ filtering of
+         application*.yml. Nothing here uses that today; add <filtering> back before writing
+         @project.version@ into application.yml. -->
+    <resources>
+      <resource>
+        <directory>src/main/resources</directory>
+      </resource>
+      <resource>
+        <directory>${project.basedir}/../../docs</directory>
+        <includes>
+          <include>api.md</include>
+        </includes>
+        <targetPath>mcp</targetPath>
+      </resource>
+    </resources>
     <plugins>
       <plugin>
         <groupId>org.springframework.boot</groupId>
