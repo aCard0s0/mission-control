@@ -3,7 +3,7 @@ type: object
 cluster: dashboard
 universe: live
 status: verified
-verified: claude/mcp-server-subagent-orchestration-7fc7f3 @ 8a3fb7a · 2026-12-21
+verified: claude/mcp-server-subagent-orchestration-7fc7f3 @ a890433 · 2026-12-21
 entity: applications/mission-control-server/src/main/java/io/hermes/missioncontrol/mcpendpoint/McpEndpointController.java
 ---
 
@@ -26,15 +26,16 @@ responses, no SSE, no session id.
 ## Shape
 
 - `McpEndpointController` — `POST /mcp`, JSON-RPC parsing and the five methods
-  (`mcpendpoint/McpEndpointController.java:110`); the session playbook a client is handed is
+  (`mcpendpoint/McpEndpointController.java:113`); the session playbook a client is handed is
   `INSTRUCTIONS` (`mcpendpoint/McpEndpointController.java:52`)
-- `ApiGateway` — `api_call`: the path guard (`mcpendpoint/ApiGateway.java:214`), read mode
+- `ApiGateway` — `api_call`: the path guard (`mcpendpoint/ApiGateway.java:221`), read mode
   (`mcpendpoint/ApiGateway.java:118`), the secret-route deny (`mcpendpoint/ApiGateway.java:68`),
   the body cap (`mcpendpoint/ApiGateway.java:43`) and the in-flight cap
   (`mcpendpoint/ApiGateway.java:58`). It marks its loopback request
-  (`mcpendpoint/ApiGateway.java:154`)
-- `OmittedOverMcp` — writes a profile's `configYaml` as `null` on a request carrying that mark
-  (`agents/api/OmittedOverMcp.java:30`)
+  (`mcpendpoint/ApiGateway.java:154`) and refuses a write carrying the redaction placeholder
+  (`mcpendpoint/ApiGateway.java:162`)
+- `RedactedOverMcp` — on a request carrying that mark, writes a profile's `configYaml` without
+  comments or secrets (`agents/api/RedactedOverMcp.java:75`)
 - `ApiReference` — `api_reference`: the live route list and the sections of `docs/api.md`
   (`mcpendpoint/ApiReference.java:81`), bundled into the jar by the pom's
   `bundle-api-reference` execution at `classpath:/mcp/api.md` (`mcpendpoint/ApiReference.java:25`)
@@ -45,7 +46,7 @@ responses, no SSE, no session id.
 
 - **owns:** the JSON-RPC surface and the two tools; nothing in SQLite
 - **owned-by:** nothing; it fronts [the API](api-contract.md) and calls those routes, never the services behind them
-- **joins:** the access token (`web/AccessToken.java:75`, same bearer), the host guard (`web/HostGuard.java:52` — an agent container's `host.docker.internal` must be in `MC_CORS_ORIGINS`), the SPA fallback (`web/WebConfig.java:83`, `mcp` is a non-SPA path), `agents/api/AgentProfileDto.java:18` (the field the gateway never returns), `docs/api.md` (its reference text)
+- **joins:** the access token (`web/AccessToken.java:75`, same bearer), the host guard (`web/HostGuard.java:52` — an agent container's `host.docker.internal` must be in `MC_CORS_ORIGINS`), the SPA fallback (`web/WebConfig.java:83`, `mcp` is a non-SPA path), `agents/api/AgentProfileDto.java:18` (the field the gateway redacts), `docs/api.md` (its reference text)
 - **looks-like-but-is-not:** the MCP server catalog (`mcp/`, `/api/mcp-servers`) and an agent's own `mcp_servers` config — both are what agents consume; this is what agents consume *Mission Control through*
 
 ## If you change this
