@@ -15,7 +15,7 @@ public record AgentProfileDto(
     String cwd,
     String soul,
     String memoryMd,
-    @JsonSerialize(using = OmittedOverMcp.class) String configYaml,
+    @JsonSerialize(using = RedactedOverMcp.class) String configYaml,
     List<SkillDto> skills,
     List<AgentMcpServerDto> mcp,
     List<IntegrationDto> integrations,

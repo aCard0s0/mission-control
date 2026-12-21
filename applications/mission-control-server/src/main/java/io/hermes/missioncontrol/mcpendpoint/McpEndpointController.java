@@ -69,8 +69,11 @@ public class McpEndpointController {
       update block for minutes. If a write times out or the connection drops, it may still have \
       happened: GET the resource to find out before sending it again.
 
-      Secrets: a profile's configYaml is always null here because the file holds credentials, \
-      and a webhook's signing secret is not served; both are read in the dashboard.""";
+      Secrets: a profile's configYaml is a rendering of config.yaml without comments, with \
+      every secret replaced by <redacted-by-mission-control>. A write whose body contains that \
+      placeholder is refused, so a config holding secrets cannot be replaced whole from here: \
+      change the setting through its own route (MCP servers, env, webhooks). A webhook's signing \
+      secret is not served. Both are read in the dashboard.""";
 
   private final ObjectMapper json;
   private final McpMode mode;
@@ -186,7 +189,7 @@ public class McpEndpointController {
           },
           {
             "name": "api_call",
-            "description": "Call one Mission Control REST route and get back 'HTTP <status>', a blank line, then the response body (usually JSON). Use api_reference first to find the route. A status of 400 or more comes back as an error result carrying the server's {\\"error\\": ...} message. Long operations (deploy, update) block until they finish, up to 10 minutes; if a write times out on your side it may still have happened, so GET the resource before sending it again. Bodies over 100,000 characters are cut. A profile's configYaml is always null here.%s",
+            "description": "Call one Mission Control REST route and get back 'HTTP <status>', a blank line, then the response body (usually JSON). Use api_reference first to find the route. A status of 400 or more comes back as an error result carrying the server's {\\"error\\": ...} message. Long operations (deploy, update) block until they finish, up to 10 minutes; if a write times out on your side it may still have happened, so GET the resource before sending it again. Bodies over 100,000 characters are cut. A profile's configYaml comes without comments and with secrets replaced by a placeholder; a write containing the placeholder is refused.%s",
             "inputSchema": {
               "type": "object",
               "properties": {

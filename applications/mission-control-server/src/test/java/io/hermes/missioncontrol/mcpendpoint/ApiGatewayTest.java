@@ -10,7 +10,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
-import io.hermes.missioncontrol.agents.api.OmittedOverMcp;
+import io.hermes.missioncontrol.agents.api.RedactedOverMcp;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
@@ -312,8 +312,31 @@ class ApiGatewayTest {
 
     assertEquals(2, seen.size());
     for (Seen request : seen) {
-      assertEquals("1", request.headers().getFirst(OmittedOverMcp.HEADER), request.method());
+      assertEquals("1", request.headers().getFirst(RedactedOverMcp.HEADER), request.method());
     }
+  }
+
+  @Test
+  void aWriteCarryingTheRedactionPlaceholderIsRefusedBeforeItCanOverwriteASecret() {
+    // the config an agent reads has its secrets replaced; PUT back unchanged, the placeholder
+    // would be saved over every one of them
+    String yaml = "mcp_servers:\\n  x:\\n    headers:\\n      Authorization: " + RedactedOverMcp.PLACEHOLDER;
+    for (String method : List.of("PUT", "POST", "PATCH", "DELETE")) {
+      ApiGateway.Result result = full().call(args("{\"method\":\"" + method
+          + "\",\"path\":\"/api/agents/h/c/p/config\",\"body\":{\"configYaml\":\"" + yaml + "\"}}"), null);
+
+      assertRefusedBeforeSending(result);
+      assertTrue(result.text().contains("overwrite"), result.text());
+    }
+  }
+
+  @Test
+  void aWriteWithoutThePlaceholderGoesThrough() {
+    ApiGateway.Result result = full().call(args("{\"method\":\"PUT\",\"path\":"
+        + "\"/api/agents/h/c/p/config\",\"body\":{\"configYaml\":\"model:\\n  default: m\"}}"), null);
+
+    assertFalse(result.isError(), result.text());
+    assertEquals(1, seen.size());
   }
 
   @Test

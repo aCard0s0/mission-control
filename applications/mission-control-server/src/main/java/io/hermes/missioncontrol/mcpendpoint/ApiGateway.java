@@ -1,7 +1,7 @@
 package io.hermes.missioncontrol.mcpendpoint;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import io.hermes.missioncontrol.agents.api.OmittedOverMcp;
+import io.hermes.missioncontrol.agents.api.RedactedOverMcp;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URI;
@@ -61,7 +61,7 @@ public class ApiGateway {
    * Routes whose purpose is to hand back a secret, refused in every mode. The webhook HMAC secret
    * is the only one: setup, credentials, templates and the MCP catalog mask or omit values. A
    * profile's raw {@code config.yaml} is the other place secrets sit in cleartext, and about
-   * twenty routes return it; that one is left out of the response instead ({@link OmittedOverMcp}),
+   * twenty routes return it; that one is redacted in the response instead ({@link RedactedOverMcp}),
    * since no path rule could name them all. Matched on any method — only GET is mapped there
    * anyway.
    */
@@ -151,13 +151,20 @@ public class ApiGateway {
 
     JsonNode body = arguments.get("body");
     HttpRequest.Builder request = HttpRequest.newBuilder(uri).timeout(TIMEOUT)
-        .header(OmittedOverMcp.HEADER, "1");
+        .header(RedactedOverMcp.HEADER, "1");
     try {
       if (authorization != null) request.header(HttpHeaders.AUTHORIZATION, authorization);
     } catch (IllegalArgumentException e) {
       // the client refuses a value it cannot put on the wire (CR/LF); the servlet container
       // refuses it first today, but "never throws" should not depend on that
       return Result.error("the Authorization header cannot be forwarded: " + e.getMessage());
+    }
+    if (body != null && !method.equals("GET") && body.toString().contains(RedactedOverMcp.PLACEHOLDER)) {
+      // a config read through here has its secrets replaced; saved back as it is, the
+      // placeholder would overwrite every one of them
+      return Result.error("body contains " + RedactedOverMcp.PLACEHOLDER + ", which stands for a "
+          + "secret this endpoint did not show you. Sending it would overwrite the real value: "
+          + "change that setting through its own route, or edit the file in the dashboard");
     }
     if (body == null || body.isNull() || body.isMissingNode()) {
       request.method(method, HttpRequest.BodyPublishers.noBody());

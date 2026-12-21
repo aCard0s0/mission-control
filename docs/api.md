@@ -697,12 +697,21 @@ Guards on `api_call`, whatever the mode:
   `POST …/webhooks/{route}/test` masks that secret if hermes prints it, and an MCP server's test
   error has the server's own header and environment values taken out — on every caller, not only
   this one.
-- A profile's `configYaml` is `null` in every answer, on the listing and on the ~20 writes that
+- A profile's `configYaml` is redacted in every answer, on the listing and on the ~20 writes that
   return a profile. The file holds MCP header and environment values in cleartext — an operator's
-  inline ones, and the catalog's and templates' stored secrets, which connecting decrypts into it
-  — and a stock one is ~125 KB, more than the cap. The gateway marks its loopback request with
-  `X-MC-Via-Mcp`, a header `api_call` gives the caller no way to set or drop; the dashboard is
-  unaffected. There is no redacted read of the file over MCP yet.
+  inline ones, and the catalog's and templates' stored secrets, which connecting decrypts into it.
+  Over MCP it is re-rendered from its parsed form: comments gone (a stock file is ~125 KB of them,
+  more than the cap; redacted it is ~4 KB), and `<redacted-by-mission-control>` in place of every
+  value under a `headers`, `env` or `environment` block, every string under a key named like a
+  secret (`api_key`, `…token`, `…secret`, `password`, `authorization`, …) and the credentials
+  inside a URL. A `${NAME}` reference is left as it is. A file that does not parse is `null`.
+  The gateway marks its loopback request with `X-MC-Via-Mcp`, a header `api_call` gives the
+  caller no way to set or drop; the dashboard still gets the file byte for byte.
+- A write whose body contains that placeholder is refused, so a config read here cannot be saved
+  back over the real values. A profile whose config holds secrets therefore cannot be replaced
+  whole through `PUT …/config` from an agent; its settings are changed through their own routes.
+- The redaction goes by position and key name. A secret under a key that says nothing, or inside
+  an `args` list, is not recognised.
 
 `MC_MCP_MODE` picks how much of that is open: `full` (default), `read` — `GET` only, every other
 method refused by the tool — or `off`, where `/mcp` answers 404 as if it did not exist.
