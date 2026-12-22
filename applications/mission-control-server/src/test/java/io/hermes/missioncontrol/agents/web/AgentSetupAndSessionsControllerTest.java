@@ -227,6 +227,46 @@ class AgentSetupAndSessionsControllerTest {
   }
 
   @Test
+  void aSessionExportIsADownloadOfWhateverTheStoreWrites() throws Exception {
+    hostIsConnected(hosts);
+    when(profiles.sessionCounts(HOST, CONTAINER, PROFILE)).thenReturn(java.util.Map.of(PROFILE, 1));
+    org.mockito.Mockito.doAnswer(call -> {
+      java.io.OutputStream out = call.getArgument(3);
+      out.write("{\"type\":\"export\",\"sessions\":1}\n{\"type\":\"end\",\"complete\":true}\n"
+          .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+      return null;
+    }).when(profiles).exportSessions(org.mockito.ArgumentMatchers.eq(HOST),
+        org.mockito.ArgumentMatchers.eq(CONTAINER), org.mockito.ArgumentMatchers.anyMap(),
+        org.mockito.ArgumentMatchers.any());
+
+    // "export" is a literal under /sessions, and must not be read as a session id
+    mvc.perform(get(BASE + "/sessions/export"))
+        .andExpect(status().isOk())
+        .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+            .header().string("Content-Type", org.hamcrest.Matchers.startsWith("application/x-ndjson")))
+        .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+            .header().string("Content-Disposition",
+                "attachment; filename=\"sessions-" + CONTAINER + "-" + PROFILE + ".ndjson\""))
+        .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+            .content().string(org.hamcrest.Matchers.endsWith("\"complete\":true}\n")));
+    org.mockito.Mockito.verify(profiles, org.mockito.Mockito.never())
+        .readSessionMessages(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString(),
+            org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString());
+  }
+
+  @Test
+  void anExportThatCannotStartIsAnOrdinaryErrorNotAnEmptyDownload() throws Exception {
+    hostIsConnected(hosts);
+    // the counts are taken before a byte is written, so the status can still say what is wrong
+    when(profiles.sessionCounts(HOST, CONTAINER, PROFILE)).thenThrow(
+        new io.hermes.missioncontrol.errors.UpstreamUnavailableException("count sessions timed out"));
+
+    mvc.perform(get(BASE + "/sessions/export"))
+        .andExpect(status().isServiceUnavailable())
+        .andExpect(jsonPath("$.error").value("count sessions timed out"));
+  }
+
+  @Test
   void sessionMessagesAreReturnedAsTheStoredJsonWithoutReSerialising() throws Exception {
     // the in-container query already emits a JSON array; re-parsing it here would only add a
     // way for the response to differ from what the agent recorded

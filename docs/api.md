@@ -128,6 +128,8 @@ host networking, privileged mode, devices, and capabilities are not accepted.
 | `GET  …/{name}/sessions` | — | → `{ sessions, total, archived, limit, offset }` — recorded conversations, newest first, read from the profile's own SQLite store. `?limit=200` (1–500, anything else is a 400) and `?offset=0` page through them. `total` counts the unarchived sessions paging reaches, so `offset + sessions.length < total` means there are older ones; `archived` counts the sessions this listing never returns. **Was a bare array capped at 200** |
 | `GET  …/{name}/sessions/{sessionId}` | — | that conversation's messages, passed through as raw JSON. Active messages only, and at most 4000 — a longer conversation is cut without saying so |
 | `DELETE …/{name}/sessions/{sessionId}` | — | forgets one conversation |
+| `GET  …/{name}/sessions/export` | — | every session of the profile as one `application/x-ndjson` download — archived sessions, inactive messages and every column of both tables, with none of the caps above. Line 1 is `{ type: "export", exportedAt, profiles: { name: count }, sessions }`; then one `{ type: "session", profile, session, messages }` per session (BLOB columns as hex); the last line is `{ type: "end", sessions, complete: true }`. A failure after the first byte cannot change the status, so it is written as a last line `{ type: "error", error, sessions }` instead — **a file with no `end` line is not a complete backup**. A container that cannot be reached at all is an ordinary 503 |
+| `GET  …/{containerId}/sessions/export` | — | the same stream for every profile in the container — what to take before deleting it |
 
 Every agent DTO also carries `gateway`: the profile's own view of itself out of
 `gateway_state.json` — `state`/`desiredState` (which differ while it drains),
@@ -680,7 +682,7 @@ unknown method is `-32601`. There are no resources and no prompts.
 | Tool | Arguments | Returns |
 |---|---|---|
 | `api_reference` | `{ query? }` | the live `METHOD path` routes matching `query`, then this document's sections that do. A query of several words matches what holds all of them, or any of them when nothing holds all. No query: the overview, the section index and every live route |
-| `api_call` | `{ method, path, query?, body? }` | `HTTP <status>` and the response body as text. `isError` is set at status ≥ 400. The body is capped at 100,000 characters and says so when it is cut |
+| `api_call` | `{ method, path, query?, body? }` | `HTTP <status>` and the response body as text. `isError` is set at status ≥ 400. The body is capped at 100,000 characters and says so when it is cut. The two `…/sessions/export` routes are refused: a whole history would be cut at that cap, so an agent pages `…/sessions` with `limit`/`offset` instead and checks its count against `total` |
 
 An agent reads `api_reference`, then calls `api_call` — `{ "method": "POST", "path": "/api/prompts",
 "body": { "title": "t", "body": "b" } }` is exactly `POST /api/prompts` above. The call goes back

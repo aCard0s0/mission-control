@@ -499,4 +499,24 @@ public class HermesProfiles implements ContainerWork {
       DockerHostRef host, String containerId, String profileName, String sessionId) {
     sessions.delete(host, containerId, profileName, sessionId);
   }
+
+  /**
+   * How many sessions an export of these profiles will carry, archived ones included — every
+   * profile in the container when {@code profileName} is null. Insertion-ordered, because it
+   * is also the order the export writes them in.
+   */
+  public Map<String, Integer> sessionCounts(
+      DockerHostRef host, String containerId, String profileName) {
+    List<String> names = profileName == null
+        ? inventory.names(host, containerId) : List.of(profileName);
+    Map<String, Integer> counts = new java.util.LinkedHashMap<>();
+    for (String name : names) counts.put(name, sessions.count(host, containerId, name));
+    return counts;
+  }
+
+  /** Streams those sessions as NDJSON — see {@link HermesSessions#export}. */
+  public void exportSessions(DockerHostRef host, String containerId,
+      Map<String, Integer> expected, java.io.OutputStream out) throws java.io.IOException {
+    sessions.export(host, containerId, expected, out);
+  }
 }
