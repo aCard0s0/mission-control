@@ -12,7 +12,26 @@ final class ParkedContainerName {
   /** Suffix given to a container parked during an upgrade, until the new one is verified. */
   static final String UPGRADE_SUFFIX = "-mc-upgrade-";
 
+  // ponytail: keyed by name alone, in this process. Two hosts upgrading same-named containers
+  // at once share an entry, which only costs a warning; key by host if that ever matters.
+  private static final java.util.Set<String> IN_FLIGHT =
+      java.util.concurrent.ConcurrentHashMap.newKeySet();
+
   private ParkedContainerName() {}
+
+  /** Marks a parked name as belonging to an upgrade that is still running here. */
+  static void park(String parkedName) {
+    IN_FLIGHT.add(parkedName);
+  }
+
+  static void release(String parkedName) {
+    IN_FLIGHT.remove(parkedName);
+  }
+
+  /** True while the upgrade that parked this name has not finished — so not a leftover. */
+  static boolean isInFlight(String name) {
+    return IN_FLIGHT.contains(name);
+  }
 
   static String of(String originalName, String containerId) {
     return originalName + UPGRADE_SUFFIX + shortToken(containerId);

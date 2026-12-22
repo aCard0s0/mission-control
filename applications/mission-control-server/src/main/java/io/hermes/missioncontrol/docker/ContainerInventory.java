@@ -247,7 +247,9 @@ public class ContainerInventory {
     if (ParkedContainerName.isUpgradeLeftover(name)) {
       // a daemon crash mid-upgrade can strand the parked original; keep it out
       // of the fleet view but reachable through ?all=true
-      if (firstReportOf(hostId, name)) {
+      // …but one whose upgrade is still running is not stranded, and must not spend the
+      // once-per-name report either: if that upgrade does die, this is the line that says so
+      if (!ParkedContainerName.isInFlight(name) && firstReportOf(hostId, name)) {
         log.warn("hiding {} from the fleet: left parked by an interrupted upgrade "
             + "(still listed by ?all=true)", name);
       }
