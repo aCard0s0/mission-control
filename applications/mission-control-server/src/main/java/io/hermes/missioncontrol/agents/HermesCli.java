@@ -46,7 +46,9 @@ class HermesCli {
       boolean check) {
     List<String> command = new ArrayList<>(ProfilePaths.hermesCli(profileName));
     command.addAll(args);
-    return files.exec(host, containerId, command, check);
+    // the subcommand word and the profile: later arguments are values (a key, a prompt)
+    String what = "hermes " + (args.isEmpty() ? "" : args.get(0) + " ") + "(profile " + profileName + ")";
+    return HermesContainerFiles.naming(what, () -> files.exec(host, containerId, command, check));
   }
 
   /** A subcommand's stdout, for the callers that only read what it printed. */

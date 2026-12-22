@@ -60,7 +60,8 @@ class HermesSessions {
             print('[]'); sys.exit(0)
         print(json.dumps([dict(r) for r in rows]))
         """;
-    ExecResult r = files.exec(host, containerId, List.of("python3", "-c", py, db));
+    ExecResult r = HermesContainerFiles.naming("list sessions (profile " + profileName + ")",
+        () -> files.exec(host, containerId, List.of("python3", "-c", py, db)));
     return parseSessionRows(r.stdout());
   }
 
@@ -96,7 +97,8 @@ class HermesSessions {
                 'ts': int((r['timestamp'] or 0) * 1000)} for r in rows]
         print(json.dumps(out))
         """;
-    ExecResult r = files.exec(host, containerId, List.of("python3", "-c", py, db, sessionId));
+    ExecResult r = HermesContainerFiles.naming("read session (profile " + profileName + ")",
+        () -> files.exec(host, containerId, List.of("python3", "-c", py, db, sessionId)));
     String out = r.stdout().trim();
     return out.isEmpty() ? "[]" : out;
   }
@@ -116,7 +118,8 @@ class HermesSessions {
         con.execute('DELETE FROM sessions WHERE id=?', (sid,))
         con.commit(); con.close()
         """;
-    files.exec(host, containerId, List.of("python3", "-c", py, db, sessionId));   // check=true surfaces errors
+    HermesContainerFiles.naming("delete session (profile " + profileName + ")",   // check=true surfaces errors
+        () -> files.exec(host, containerId, List.of("python3", "-c", py, db, sessionId)));
   }
 
   private static void requireSessionId(String sessionId) {

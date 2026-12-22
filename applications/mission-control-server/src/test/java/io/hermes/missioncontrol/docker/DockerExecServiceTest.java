@@ -197,8 +197,10 @@ class DockerExecServiceTest {
             HOST, "cid", "hermes", List.of("hermes", "gateway", "status"),
             "read gateway status", true, false, Duration.ofMillis(1)));
 
-    // a hung daemon is a 503, and the operator needs to know which call hung
-    assertTrue(failure.getMessage().contains("read gateway status"));
+    // a hung daemon is a 503, and the operator needs to know which call hung, where, and
+    // after how long — but never the argv, which is where a value being set would travel
+    assertEquals("read gateway status timed out after 1s in cid on " + HOST.id(),
+        failure.getMessage());
   }
 
   @Test
