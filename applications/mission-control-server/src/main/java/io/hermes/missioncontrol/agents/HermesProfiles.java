@@ -10,7 +10,7 @@ import io.hermes.missioncontrol.agents.api.ContainerActivityDto;
 import io.hermes.missioncontrol.agents.api.GatewayDto;
 import io.hermes.missioncontrol.agents.api.IntegrationDto;
 import io.hermes.missioncontrol.agents.api.McpTestResult;
-import io.hermes.missioncontrol.agents.api.SessionDto;
+import io.hermes.missioncontrol.agents.api.SessionPageDto;
 import io.hermes.missioncontrol.agents.api.SkillContentDto;
 import io.hermes.missioncontrol.agents.api.SkillDto;
 import io.hermes.missioncontrol.agents.api.SkillFilesDto;
@@ -484,8 +484,9 @@ public class HermesProfiles implements ContainerWork {
 
   // ── sessions ───────────────────────────────────────────────────────────────
 
-  public List<SessionDto> listSessions(DockerHostRef host, String containerId, String profileName) {
-    return sessions.list(host, containerId, profileName);
+  public SessionPageDto listSessions(
+      DockerHostRef host, String containerId, String profileName, int limit, int offset) {
+    return sessions.list(host, containerId, profileName, limit, offset);
   }
 
   /** Returns the chat history (messages) for a session as a JSON array string. */

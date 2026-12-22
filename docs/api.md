@@ -125,8 +125,8 @@ host networking, privileged mode, devices, and capabilities are not accepted.
 | `GET  …/{containerId}/auth-providers` | — | which vendors this **container** holds credentials for. Container-scoped, not per profile: credentials live in the data volume, so it answers from the `default` profile and takes no name. Each row carries `providerKey` — the `/api/providers` key that login serves (`nous`, `openai-codex`) — or null for a login the picker cannot point a profile at |
 | `GET  …/{name}/skills/{skillName}/content` | — | `{ name, path, body, files }` — the skill's own markdown, plus the other files in its directory |
 | `PUT  …/{name}/skills/{skillName}/content` | `{ body }` | rewrites that markdown |
-| `GET  …/{name}/sessions` | — | recorded conversations, read from the profile's own SQLite store |
-| `GET  …/{name}/sessions/{sessionId}` | — | that conversation's messages, passed through as raw JSON |
+| `GET  …/{name}/sessions` | — | → `{ sessions, total, archived, limit, offset }` — recorded conversations, newest first, read from the profile's own SQLite store. `?limit=200` (1–500, anything else is a 400) and `?offset=0` page through them. `total` counts the unarchived sessions paging reaches, so `offset + sessions.length < total` means there are older ones; `archived` counts the sessions this listing never returns. **Was a bare array capped at 200** |
+| `GET  …/{name}/sessions/{sessionId}` | — | that conversation's messages, passed through as raw JSON. Active messages only, and at most 4000 — a longer conversation is cut without saying so |
 | `DELETE …/{name}/sessions/{sessionId}` | — | forgets one conversation |
 
 Every agent DTO also carries `gateway`: the profile's own view of itself out of

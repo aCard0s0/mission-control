@@ -201,12 +201,29 @@ class AgentSetupAndSessionsControllerTest {
   @Test
   void listingSessionsDelegates() throws Exception {
     hostIsConnected(hosts);
-    when(profiles.listSessions(HOST, CONTAINER, PROFILE))
-        .thenReturn(List.of(new SessionDto("s-1", "first run", "cli", 1_700_000_000_000L, 4, "done")));
+    // no query: the page the route returned before it could be paged
+    when(profiles.listSessions(HOST, CONTAINER, PROFILE, 200, 0))
+        .thenReturn(new io.hermes.missioncontrol.agents.api.SessionPageDto(
+            List.of(new SessionDto("s-1", "first run", "cli", 1_700_000_000_000L, 4, "done")),
+            312, 5, 200, 0));
 
     mvc.perform(get(BASE + "/sessions"))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$[0].id").value("s-1"));
+        .andExpect(jsonPath("$.sessions[0].id").value("s-1"))
+        .andExpect(jsonPath("$.total").value(312))
+        .andExpect(jsonPath("$.archived").value(5));
+  }
+
+  @Test
+  void aSessionPageIsAskedForWithItsLimitAndOffset() throws Exception {
+    hostIsConnected(hosts);
+    when(profiles.listSessions(HOST, CONTAINER, PROFILE, 50, 200))
+        .thenReturn(new io.hermes.missioncontrol.agents.api.SessionPageDto(List.of(), 312, 5, 50, 200));
+
+    mvc.perform(get(BASE + "/sessions").queryParam("limit", "50").queryParam("offset", "200"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.limit").value(50))
+        .andExpect(jsonPath("$.offset").value(200));
   }
 
   @Test

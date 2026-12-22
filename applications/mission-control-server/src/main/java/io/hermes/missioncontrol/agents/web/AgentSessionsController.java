@@ -1,14 +1,14 @@
 package io.hermes.missioncontrol.agents.web;
 
 import io.hermes.missioncontrol.agents.HermesProfiles;
-import io.hermes.missioncontrol.agents.api.SessionDto;
+import io.hermes.missioncontrol.agents.api.SessionPageDto;
 import io.hermes.missioncontrol.hosts.HostService;
-import java.util.List;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** An agent's recorded conversations, read from its own SQLite store. */
@@ -24,12 +24,15 @@ class AgentSessionsController {
     this.hosts = hosts;
   }
 
+  /** Newest first. The defaults are what the route returned before it could be paged. */
   @GetMapping
-  public List<SessionDto> list(
+  public SessionPageDto list(
       @PathVariable String hostId,
       @PathVariable String containerId,
-      @PathVariable String name) {
-    return profiles.listSessions(hosts.requireConnected(hostId), containerId, name);
+      @PathVariable String name,
+      @RequestParam(defaultValue = "200") int limit,
+      @RequestParam(defaultValue = "0") int offset) {
+    return profiles.listSessions(hosts.requireConnected(hostId), containerId, name, limit, offset);
   }
 
   @GetMapping(value = "/{sessionId}", produces = MediaType.APPLICATION_JSON_VALUE)

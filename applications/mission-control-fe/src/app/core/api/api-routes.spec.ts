@@ -112,7 +112,7 @@ const cases: Record<string, Case> = {
     body: { configYaml: 'provider: nous' },
   },
   'agents.integrations': { call: a => a.agents.integrations(REF), method: 'GET', url: `${AGENT}/integrations` },
-  'agents.sessions': { call: a => a.agents.sessions(REF), method: 'GET', url: `${AGENT}/sessions` },
+  'agents.sessions': { call: a => a.agents.sessions(REF), method: 'GET', url: `${AGENT}/sessions?limit=200&offset=0` },
   'agents.sessionMessages': {
     call: a => a.agents.sessionMessages(REF, 'sess 1'), method: 'GET',
     url: `${AGENT}/sessions/sess%201`,

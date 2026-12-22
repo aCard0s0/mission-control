@@ -606,6 +606,14 @@ export interface SessionInfo {
   status: 'open' | 'closed';
 }
 
+/** A page of sessions and what it leaves out — `total` is every unarchived session in the
+ *  store, so a list shorter than it has more to load. */
+export interface SessionPage {
+  sessions: SessionInfo[];
+  total: number;
+  archived: number;
+}
+
 /** One turn in a session's chat history (from the agent's state.db messages table). */
 export interface ChatMessage {
   role: string;                   // user | assistant | tool | system

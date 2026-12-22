@@ -3,6 +3,7 @@ package io.hermes.missioncontrol.agents;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.hermes.missioncontrol.agents.api.SessionDto;
+import io.hermes.missioncontrol.agents.api.SessionPageDto;
 import io.hermes.missioncontrol.docker.DockerExecService.ExecResult;
 import io.hermes.missioncontrol.docker.DockerHostRef;
 import java.util.ArrayList;
@@ -37,32 +38,51 @@ class HermesSessions {
     this.objectMapper = objectMapper;
   }
 
-  List<SessionDto> list(DockerHostRef host, String containerId, String profileName) {
+  /** What one request may ask for; a page this size is a few hundred KB of JSON over exec. */
+  static final int MAX_LIMIT = 500;
+
+  SessionPageDto list(
+      DockerHostRef host, String containerId, String profileName, int limit, int offset) {
+    if (limit < 1 || limit > MAX_LIMIT) {
+      throw new IllegalArgumentException("limit must be between 1 and " + MAX_LIMIT);
+    }
+    if (offset < 0) throw new IllegalArgumentException("offset must not be negative");
     String db = ProfilePaths.stateDb(profileName);
-    if (!files.fileExists(host, containerId, db)) return List.of();
+    if (!files.fileExists(host, containerId, db)) {
+      return new SessionPageDto(List.of(), 0, 0, limit, offset);
+    }
     // Same error rules as readMessages below, for the same store: a schema mismatch (an
     // older/newer hermes) degrades to an empty listing, but a locked or corrupt database
     // raises — a bare `except: print('[]')` here made a corrupt store read as "no sessions"
     // while opening any one of them still failed, two answers about one file.
+    //
+    // The page bounds are argv and bound parameters like every other value here, and `id`
+    // breaks ties in the ordering: two sessions started in the same second would otherwise
+    // be free to swap places between one page and the next.
     String py = """
         import sqlite3, json, sys
-        db = sys.argv[1]
+        db, limit, offset = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
         con = sqlite3.connect('file:%s?mode=ro' % db, uri=True)
         con.row_factory = sqlite3.Row
         try:
+            total = con.execute("SELECT COUNT(*) FROM sessions WHERE archived=0").fetchone()[0]
+            everything = con.execute("SELECT COUNT(*) FROM sessions").fetchone()[0]
             rows = con.execute(
                 "SELECT id, source, title, started_at, ended_at, message_count "
-                "FROM sessions WHERE archived=0 ORDER BY started_at DESC LIMIT 200").fetchall()
+                "FROM sessions WHERE archived=0 ORDER BY started_at DESC, id LIMIT ? OFFSET ?",
+                (limit, offset)).fetchall()
         except sqlite3.OperationalError as e:
             msg = str(e).lower()
             if 'locked' in msg or 'malformed' in msg or 'corrupt' in msg:
                 raise
-            print('[]'); sys.exit(0)
-        print(json.dumps([dict(r) for r in rows]))
+            print('{"total":0,"archived":0,"rows":[]}'); sys.exit(0)
+        print(json.dumps({'total': total, 'archived': everything - total,
+                          'rows': [dict(r) for r in rows]}))
         """;
     ExecResult r = HermesContainerFiles.naming("list sessions (profile " + profileName + ")",
-        () -> files.exec(host, containerId, List.of("python3", "-c", py, db)));
-    return parseSessionRows(r.stdout());
+        () -> files.exec(host, containerId, List.of(
+            "python3", "-c", py, db, String.valueOf(limit), String.valueOf(offset))));
+    return parseSessionPage(r.stdout(), limit, offset);
   }
 
   /** Returns the chat history (messages) for a session as a JSON array string. */
@@ -128,27 +148,31 @@ class HermesSessions {
     }
   }
 
-  private List<SessionDto> parseSessionRows(String json) {
+  private SessionPageDto parseSessionPage(String json, int limit, int offset) {
     try {
-      List<Map<String, Object>> rows = objectMapper.readValue(json, new TypeReference<>() {});
+      Map<String, Object> page = objectMapper.readValue(json, new TypeReference<>() {});
       List<SessionDto> out = new ArrayList<>();
-      for (Map<String, Object> row : rows) {
-        String id = YamlValues.stringValue(row.get("id"));
-        if (id.isBlank()) continue;
-        String title = YamlValues.stringValue(row.get("title"));
-        if (title.isBlank()) title = "(untitled session)";
-        String platform = YamlValues.stringValue(row.get("source"));
-        if (platform.isBlank()) platform = ProfilePaths.PLATFORM_CLI;
-        long startedAt = (long) (YamlValues.toDouble(row.get("started_at")) * 1000);
-        int messages = (int) YamlValues.toDouble(row.get("message_count"));
-        String status = row.get("ended_at") == null ? "open" : "closed";
-        out.add(new SessionDto(id, title, platform, startedAt, messages, status));
+      if (page.get("rows") instanceof List<?> rows) {
+        for (Object each : rows) {
+          if (!(each instanceof Map<?, ?> row)) continue;
+          String id = YamlValues.stringValue(row.get("id"));
+          if (id.isBlank()) continue;
+          String title = YamlValues.stringValue(row.get("title"));
+          if (title.isBlank()) title = "(untitled session)";
+          String platform = YamlValues.stringValue(row.get("source"));
+          if (platform.isBlank()) platform = ProfilePaths.PLATFORM_CLI;
+          long startedAt = (long) (YamlValues.toDouble(row.get("started_at")) * 1000);
+          int messages = (int) YamlValues.toDouble(row.get("message_count"));
+          String status = row.get("ended_at") == null ? "open" : "closed";
+          out.add(new SessionDto(id, title, platform, startedAt, messages, status));
+        }
       }
-      return out;
+      return new SessionPageDto(out, (int) YamlValues.toDouble(page.get("total")),
+          (int) YamlValues.toDouble(page.get("archived")), limit, offset);
     } catch (Exception e) {
       // an empty session list and an unreadable one look identical to the operator
       log.warn("could not parse the session rows returned by the profile state db: {}", e.toString());
-      return List.of();
+      return new SessionPageDto(List.of(), 0, 0, limit, offset);
     }
   }
 }

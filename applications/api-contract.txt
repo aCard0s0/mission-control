@@ -21,8 +21,8 @@ DELETE /api/skills/s-1
 GET /api/agents/dh-local/c-1/atlas/cron
 GET /api/agents/dh-local/c-1/atlas/integrations
 GET /api/agents/dh-local/c-1/atlas/logs?tail=50
-GET /api/agents/dh-local/c-1/atlas/sessions
 GET /api/agents/dh-local/c-1/atlas/sessions/sess%201
+GET /api/agents/dh-local/c-1/atlas/sessions?limit=200&offset=0
 GET /api/agents/dh-local/c-1/atlas/setup
 GET /api/agents/dh-local/c-1/atlas/skills/ops/content
 GET /api/agents/dh-local/c-1/atlas/webhooks

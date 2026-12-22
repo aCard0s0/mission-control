@@ -492,6 +492,16 @@ export interface ApiSession {
   status: 'open' | 'closed' | string;
 }
 
+/** One page of a profile's sessions. `total` counts what paging reaches; `archived` counts
+ *  the sessions the listing never returns (the export route includes them). */
+export interface ApiSessionPage {
+  sessions: ApiSession[] | null;
+  total: number;
+  archived: number;
+  limit: number;
+  offset: number;
+}
+
 /** How a live catalog read authenticates: a typed key, or a saved credential the server
  *  resolves under the provider's own variable — one of the two. */
 export interface ApiLiveModelsRequest {
