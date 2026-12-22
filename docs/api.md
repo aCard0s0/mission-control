@@ -259,7 +259,7 @@ association could propagate to it without a re-push either way.
 
 | Method & path | Body | Notes |
 |---|---|---|
-| `GET /api/credentials` | — | by name, `NOCASE` — this list is a dropdown, so an option that moves when an unrelated row is renamed makes the picker unreadable |
+| `GET /api/credentials` | — | by name, `NOCASE` — this list is a dropdown, so an option that moves when an unrelated row is renamed makes the picker unreadable. A secret entry carries `problem`: what a provider answered the last time Mission Control used that key (`rejected by openai-api (HTTP 401), checked …`), or null. Null means nothing is known, not that the key works — only the keys the model-catalog refresh borrows (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`) are ever sent anywhere, only a 401/403 sets it, and it is held in memory, so it is re-established about a minute after a restart |
 | `POST /api/credentials` | `{ name, description?, entries?: [{ key, value, secret }] }` | `name` is `NOCASE UNIQUE`. Each `key` must match `[A-Z][A-Z0-9_]{1,63}` — the strict `.env` form, not the looser MCP env-key rule, because a `.env` is the only place these land. Max 32 entries. A blank value on a *new* secret is a 400, not a save that stored nothing |
 | `PUT /api/credentials/{id}` | same body | replaces the entry list — an entry left out is one the editor deleted, so there is no `clear` flag. A blank secret keeps and re-seals the stored envelope; one this key can no longer open is preserved, never overwritten. 404 rather than an insert |
 | `DELETE /api/credentials/{id}` | — | idempotent, and reaches nothing |

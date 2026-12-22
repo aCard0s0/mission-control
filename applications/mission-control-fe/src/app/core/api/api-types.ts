@@ -198,6 +198,9 @@ export interface ApiCredentialEntry {
   secret: boolean;
   set: boolean;
   recoverable: boolean;
+  /** What a provider said against this entry the last time the server used it. Null is
+   *  "nothing known", not "verified" — only Anthropic and OpenAI keys are ever checked. */
+  problem?: string | null;
 }
 
 /** A credential saved once and offered wherever a key is typed. */

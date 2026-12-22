@@ -273,6 +273,7 @@ export interface CredentialEntry {
   secret: boolean;
   set: boolean;                   // a value is stored
   recoverable: boolean;           // the stored value still decrypts
+  problem?: string | null;        // what a provider said against it; null is "nothing known"
 }
 
 /**
