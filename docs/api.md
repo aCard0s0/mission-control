@@ -348,7 +348,7 @@ and drops the old table. Not to be confused with `/api/providers`, which is the 
 
 | Method & path | Body / params | Notes |
 |---|---|---|
-| `GET /api/inference-endpoints` | — | probe resolves status **and** `kind` (10s cache); `version` is null for `openai` |
+| `GET /api/inference-endpoints` | — | probe resolves status **and** `kind` (10s cache); `version` is null for `openai`. On `error`, `kind` is null and `detail` lists every request the probe made, once each — `GET /api/version returned HTTP 404; GET /v1/models returned HTTP 404` means something else is listening on that port, a single `connection refused` means nothing is |
 | `POST /api/inference-endpoints` | `{ name, url }` | http(s) urls only; duplicates rejected; a server that is down is still registered |
 | `POST /api/inference-endpoints/{id}/check` | — | fresh probe |
 | `DELETE /api/inference-endpoints/{id}` | — | |

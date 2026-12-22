@@ -200,9 +200,10 @@ public class InferenceEndpointService {
    * Asks each protocol in turn; the first that answers is what this endpoint is.
    *
    * <p>Costs one request for ollama and two for everything else, cached for
-   * {@value #PROBE_TTL_MS}ms. The failure reported is the FIRST client's, because that is the
-   * one carrying the connect-level reason — a refused port or an unresolvable host fails the
-   * same way for every protocol, and saying so is more use than naming the last one tried.
+   * {@value #PROBE_TTL_MS}ms. When none answers, every attempt is reported, once each: a
+   * refused port fails the same way for every protocol and reads as one reason, while a server
+   * that answers both requests with a 404 is something else entirely listening on that port —
+   * and quoting only the first attempt called that "ollama returned HTTP 404".
    */
   private Probe probe(EndpointRow row, boolean force) {
     Probe cached = probeCache.get(row.id());
@@ -210,26 +211,51 @@ public class InferenceEndpointService {
       return cached;
     }
     Probe fresh = null;
-    Exception firstFailure = null;
+    List<String> tried = new java.util.ArrayList<>();
+    boolean somethingAnswered = false;
     for (EndpointClient client : clients) {
       try {
         fresh = new Probe(client, "connected", client.version(row.url()), null,
             System.currentTimeMillis());
         break;
       } catch (Exception e) {
-        if (firstFailure == null) firstFailure = e;
+        String reason = ConnectionFailure.describe(e);
+        if (!tried.contains(reason)) tried.add(reason);
+        // the detectors raise this for an HTTP status, and nothing else does
+        somethingAnswered |= e instanceof UpstreamUnavailableException;
       }
     }
     if (fresh == null) {
-      String reason = ConnectionFailure.describe(firstFailure);
-      log.warn("probe of {} ({}) failed: {}", row.id(), row.url(), reason);
+      String reason = String.join("; ", tried);
       fresh = new Probe(null, "error", null,
-          "no model server answered — check the address and that the server is running ("
+          (somethingAnswered
+              ? "something is listening at this address, but it is not an ollama or "
+                  + "OpenAI-compatible server ("
+              : "no model server answered — check the address and that the server is running (")
               + reason + ")",
           System.currentTimeMillis());
     }
+    logChange(row, cached, fresh);
     probeCache.put(row.id(), fresh);
     return fresh;
+  }
+
+  /**
+   * One line when an endpoint's state changes, none while it stays the same. The dashboard
+   * probes on every page load past the cache, so logging each failure wrote the same line all
+   * day for a server that was simply switched off.
+   */
+  private static void logChange(EndpointRow row, Probe previous, Probe fresh) {
+    if (previous != null && previous.status().equals(fresh.status())
+        && java.util.Objects.equals(previous.detail(), fresh.detail())) {
+      return;
+    }
+    if (fresh.client() == null) {
+      log.warn("probe of {} ({}) failed: {}", row.id(), row.url(), fresh.detail());
+    } else if (previous != null) {
+      log.info("probe of {} ({}) recovered: {} answered", row.id(), row.url(),
+          fresh.client().kind());
+    }
   }
 
   private static InferenceEndpointDto toDto(EndpointRow row, Probe probe) {

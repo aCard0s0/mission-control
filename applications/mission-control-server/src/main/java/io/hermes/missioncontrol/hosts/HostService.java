@@ -159,13 +159,22 @@ public class HostService {
           System.currentTimeMillis());
     } catch (Exception e) {
       String reason = ConnectionFailure.describe(e);
-      log.warn("probe of {} ({}) failed: {}", row.id(), row.url(), reason);
       String note = "local".equals(row.kind())
           ? "docker socket not reachable — is /var/run/docker.sock mounted into the container? ("
               + reason + ")"
           : "daemon not reachable — check the address, firewall, and that the API is exposed ("
               + reason + ")";
       fresh = new Probe("error", null, null, null, note, System.currentTimeMillis());
+    }
+    // on a change of state only: this runs on every page load past the cache, and a daemon
+    // that is down would otherwise write the same line for as long as it stays down
+    if (cached == null || !cached.status().equals(fresh.status())
+        || !java.util.Objects.equals(cached.note(), fresh.note())) {
+      if ("error".equals(fresh.status())) {
+        log.warn("probe of {} ({}) failed: {}", row.id(), row.url(), fresh.note());
+      } else if (cached != null) {
+        log.info("probe of {} ({}) recovered", row.id(), row.url());
+      }
     }
     probeCache.put(row.id(), fresh);
     return fresh;
