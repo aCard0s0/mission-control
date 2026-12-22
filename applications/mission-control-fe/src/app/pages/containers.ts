@@ -371,10 +371,12 @@ export class ContainersPage {
     if (!await this.confirm.ask({
       title: 'delete container',
       message: `This deletes ${c.name}, its Mission Control-managed data volume, and all `
-        + `${this.profileCount(c.id)} profile(s) inside it. External or unowned mounts are never `
+        + `${this.profileCount(c.id)} profile(s) inside it, with their sessions. External or unowned mounts are never `
         + 'deleted. It cannot be undone.',
       typed: c.name,
       action: 'delete permanently',
+      // needs the container running: the sessions are read from inside it
+      extra: { label: 'download sessions', run: () => void this.lifecycle.downloadSessions(c.id) },
     })) return;
     // a refusal is toasted by the store; the card stays until the fleet poll says otherwise
     await this.lifecycle.remove(c.id);

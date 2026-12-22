@@ -72,6 +72,10 @@ const cases: Record<string, Case> = {
     call: a => a.containers.stop('dh-local', 'c-1'), method: 'POST',
     url: '/api/containers/dh-local/c-1/stop',
   },
+  'containers.sessionsExport': {
+    call: a => a.containers.sessionsExport('dh-local', 'c-1'), method: 'GET',
+    url: '/api/agents/dh-local/c-1/sessions/export',
+  },
   'containers.remove': {
     call: a => a.containers.remove('dh-local', 'c-1'), method: 'DELETE',
     url: '/api/containers/dh-local/c-1',

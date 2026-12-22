@@ -21,6 +21,7 @@ import { errorMessage } from '../core/errors';
 import { ChatMessage, LogEntry, SessionInfo } from '../core/models';
 import { SessionViewer } from './session-viewer';
 import { Scrim } from '../shared/scrim';
+import { saveFile } from '../shared/save-file';
 
 type Tab = 'overview' | 'setup' | 'skills' | 'mcp' | 'jobs' | 'activity' | 'files' | 'sessions';
 
@@ -251,12 +252,7 @@ export class AgentDetailPage {
     if (!messages) messages = await this.setup.sessionMessages(a.id, s.id).catch(() => null);
     if (messages == null) { this.ctx.toast('session download failed'); return; }
     const blob = new Blob([JSON.stringify(messages, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${a.name}-${s.id}.json`;
-    link.click();
-    URL.revokeObjectURL(url);
+    saveFile(blob, `${a.name}-${s.id}.json`);
   }
 
   protected async deleteSession(s: SessionInfo): Promise<void> {

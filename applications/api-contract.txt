@@ -28,6 +28,7 @@ GET /api/agents/dh-local/c-1/atlas/skills/ops/content
 GET /api/agents/dh-local/c-1/atlas/webhooks
 GET /api/agents/dh-local/c-1/atlas/webhooks/alerts/secret
 GET /api/agents/dh-local/c-1/auth-providers
+GET /api/agents/dh-local/c-1/sessions/export
 GET /api/agents?hostId=dh-local&containerId=c-1
 GET /api/board/tasks
 GET /api/containers

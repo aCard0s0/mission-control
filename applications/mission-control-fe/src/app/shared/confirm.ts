@@ -22,6 +22,8 @@ export interface ConfirmRequest {
   typed?: string;
   /** A warning the operator may proceed past, rather than a deletion — plain heading, primary button. */
   warn?: boolean;
+  /** Something to do first that leaves the question open — saving what the delete would take. */
+  extra?: { label: string; run: () => void };
 }
 
 /**
@@ -74,6 +76,9 @@ export class Confirm {
               </div>
             }
             <div class="modal-actions">
+              @if (ask.extra; as extra) {
+                <button class="btn ghost" (click)="extra.run()">{{ extra.label }}</button>
+              }
               <button class="btn ghost" (click)="confirm.answer(false)">cancel</button>
               <button class="btn" [class.danger]="!ask.warn" [class.primary]="ask.warn"
                       [disabled]="!!ask.typed && typed() !== ask.typed"
