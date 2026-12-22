@@ -1,6 +1,9 @@
 package io.hermes.missioncontrol.docker;
 
+import static io.hermes.missioncontrol.docker.ContainerIds.shortId;
+
 import com.github.dockerjava.api.async.ResultCallback;
+import com.github.dockerjava.api.exception.NotFoundException;
 import com.github.dockerjava.api.model.Statistics;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
@@ -149,10 +152,21 @@ public class ContainerStatsStreams {
         sampler.latest = ContainerStatsReader.toStats(stats);
       }
 
+      /**
+       * Does not call {@code super}: docker-java's own handler logs every failure at ERROR,
+       * and the commonest one here is not an error at all. A dashboard goes on naming a
+       * container for a poll or two after Mission Control removed or replaced it; the stream
+       * that request reopens is answered 404, and that is the daemon agreeing with us.
+       */
       @Override
       public void onError(Throwable throwable) {
         sampler.done = true;
-        super.onError(throwable);
+        if (throwable instanceof NotFoundException) {
+          log.debug("stats stream for {} not opened: the container is gone", shortId(containerId));
+        } else {
+          log.warn("stats stream for {} failed: {}", shortId(containerId), throwable.toString());
+        }
+        sampler.close();
       }
 
       @Override
@@ -166,6 +180,15 @@ public class ContainerStatsStreams {
     // installs its responseTimeout as the socket timeout for the whole exchange
     clients.streamingForUrl(url).statsCmd(containerId).withNoStream(false).exec(callback);
     return sampler;
+  }
+
+  /**
+   * Drops a container's stream now, for a caller about to remove that container — so the
+   * connection is ours to close rather than the daemon's to cut.
+   */
+  public void forget(DockerHostRef host, String containerId) {
+    Sampler sampler = samplers.remove(key(host.url(), containerId));
+    if (sampler != null) sampler.close();
   }
 
   /** Closes streams nobody has asked about lately, and any the daemon has already ended. */

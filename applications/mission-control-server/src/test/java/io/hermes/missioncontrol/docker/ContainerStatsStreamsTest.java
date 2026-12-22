@@ -141,6 +141,19 @@ class ContainerStatsStreamsTest {
   }
 
   @Test
+  void aForgottenContainerHasItsStreamClosedAtOnce() {
+    subject.samples(HOST, List.of("c-1"), t0);
+
+    subject.forget(HOST, "c-1");
+
+    // closed by us ahead of the removal, rather than left open for the daemon to end
+    assertEquals(0, subject.openStreamCount());
+    // and nothing delivered after that is reported: the stream is not ours any more
+    deliver(0, ram(256));
+    assertTrue(subject.samples(HOST, List.of(), t0 + 1_000).isEmpty());
+  }
+
+  @Test
   void aContainerThatCannotBeStreamedIsAbsentRatherThanAFailedRequest() {
     when(client.statsCmd("gone")).thenThrow(new NotFoundException("no such container"));
 
