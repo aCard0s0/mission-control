@@ -1,7 +1,8 @@
 # Mission Control — Backend API
 
 Base: same origin as the dashboard (combined image) or `MC_API_BASE_URL`.
-All responses are JSON. Errors: `{ "error": "<message>" }` with 400 / 404 / 409 / 502 (docker) / 503.
+All responses are JSON. Errors: `{ "error": "<message>" }` with 400 / 404 / 405 / 409 / 502 (docker) / 503.
+A 405 carries an `Allow` header naming the methods the path does take.
 A request the daemon itself rejects (a malformed image reference, an unacceptable body) is a 400, not a
 502 — 502 is reserved for the daemon or its registry failing, including rejected registry credentials.
 
