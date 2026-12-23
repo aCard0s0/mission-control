@@ -1,6 +1,6 @@
 # Mission Control
 
-Operations dashboard for Hermes Agent deployments. Angular 22 frontend + Spring Boot 3.5
+Operations dashboard for agent deployments — Hermes Agent and OpenClaw. Angular 22 frontend + Spring Boot 3.5
 backend, shipped as **one container**: Spring serves the Angular build and the API on the
 same origin.
 
@@ -19,7 +19,9 @@ owns the fact.
 | [docs/testing.md](docs/testing.md) | test seams and conventions — read before writing a test |
 | [docs/mission_control_guidelines.md](docs/mission_control_guidelines.md) | product rules: what may be edited, what is read-only |
 | [docs/deployment-tailscale.md](docs/deployment-tailscale.md) | tailnet runbook |
-| `applications/mission-control-server/` | Spring Boot backend, Java 24, Maven |
+| `applications/mission-control-server/` | Spring Boot backend, Java 24, Maven. Framework-agnostic: it names no agent framework |
+| `libs/agent-framework-api/` | the SPI the server talks to (`AgentFramework`, `AgentProfiles`, …) and the DTOs |
+| `libs/agent-framework-hermes/`, `libs/agent-framework-openclaw/` | one library per agent framework, each an `AgentFramework` bean |
 | `applications/mission-control-fe/` | Angular frontend, signals, zoneless |
 | `deploy/`, `mc`, `Dockerfile` | build and deploy |
 
@@ -37,14 +39,15 @@ owns the fact.
 ## Build and test
 
 ```bash
-cd applications/mission-control-server && mvn test        # backend
+mvn test                                                  # backend + framework libs, from the repo root
 cd applications/mission-control-fe && npm ci && npm run lint && npm run test:coverage
 ```
 
-There is no aggregator POM. Each app builds from its own directory. Both run in CI
+The root `pom.xml` is the backend reactor: the server needs the libraries, so build it from the
+root (`-pl applications/mission-control-server -am` for the server alone). Both run in CI
 ([.github/workflows/ci.yml](.github/workflows/ci.yml)).
 
 ## The one rule
 
-The Docker daemon and the Hermes containers are the source of truth. SQLite holds only
-dashboard-owned concepts that have no Hermes home. Never cache what the daemon owns.
+The Docker daemon and the agent containers are the source of truth. SQLite holds only
+dashboard-owned concepts that have no home in the agent framework. Never cache what the daemon owns.

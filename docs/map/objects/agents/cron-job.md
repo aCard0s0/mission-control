@@ -4,7 +4,7 @@ cluster: agents
 universe: live
 status: verified
 verified: main @ 7d99214 · 2026-09-03
-entity: applications/mission-control-server/src/main/java/io/hermes/missioncontrol/agents/HermesCron.java
+entity: libs/agent-framework-hermes/src/main/java/missioncontrol/framework/hermes/HermesCron.java
 ---
 
 # Cron job
@@ -16,7 +16,7 @@ manages it and fires none of it. `CronJobDto` / `CronJobsDto`, served at
 ## Why this shape
 
 **Reads go to the file, writes go through the CLI** — the class comment gives it directly
-(`agents/HermesCron.java:19`). Hermes keeps the schedule in `<profile>/cron/jobs.json`, a plain
+(`framework/hermes/HermesCron.java:20`). Hermes keeps the schedule in `<profile>/cron/jobs.json`, a plain
 JSON document carrying every field this API needs, so listing reads that rather than parsing the
 boxed table `hermes cron list` prints — presentation that would drift on any release. Writes go
 to `hermes cron create/edit/pause/resume/run/remove` because hermes parses the schedule
@@ -30,11 +30,11 @@ fires them.
 
 ## Shape
 
-- File: `/opt/data/profiles/<name>/cron/jobs.json` — `agents/ProfilePaths.java:55`
+- File: `/opt/data/profiles/<name>/cron/jobs.json` — `framework/hermes/ProfilePaths.java:57`
 - Kinds: `cron` (expression) | `once` (timestamp) | `interval` (minutes)
 - Timestamp parsing is shared, and carries a rule worth having once: hermes writes ISO-8601
   with an offset but **not always**, so a bare instant is tried second, and a value neither
-  parser understands must not fail the whole listing (`agents/HermesCli.java:13`)
+  parser understands must not fail the whole listing (`framework/hermes/HermesCli.java:13`)
 
 ## Connected to
 
@@ -50,7 +50,7 @@ fires them.
 
 - **Hits:** `HermesCron`, `HermesCli` (shared helpers), `AgentCronController`,
   `pages/calendar.ts`, `core/store/job-store.ts` — which polls on a **30 s** period, the slowest
-  useful one, because reading is one exec per profile (`core/store/live-sync.ts:26`).
+  useful one, because reading is one exec per profile (`core/store/live-sync.ts:27`).
 - **Does not hit:** [Webhook subscription](webhook-subscription.md). Both are per-profile hermes
   features read the same way, and both go through `HermesCli`, but they share no state.
 
@@ -64,5 +64,5 @@ fires them.
 
 ## See
 
-- Source: `applications/mission-control-server/src/main/java/io/hermes/missioncontrol/agents/HermesCron.java`
+- Source: `framework/hermes/HermesCron.java`
 - The deeper reasoning: `docs/architecture.md`, "Scheduled jobs and inbound webhooks"

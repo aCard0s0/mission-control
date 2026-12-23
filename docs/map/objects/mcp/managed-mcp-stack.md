@@ -4,7 +4,7 @@ cluster: mcp
 universe: live
 status: verified
 verified: claude/mission-control-defect-review-7b1c8c @ ff1564e · 2026-09-04
-entity: applications/mission-control-server/src/main/java/io/hermes/missioncontrol/mcp/ManagedMcpStack.java
+entity: applications/mission-control-server/src/main/java/missioncontrol/mcp/ManagedMcpStack.java
 ---
 
 # Managed MCP stack
@@ -40,8 +40,8 @@ daemon.
 |---|---|
 | `PROJECT` | `mission-control-mcp` |
 | `NETWORK` | `mission-control-mcp-net` |
-| `OWNER_LABEL` | `io.hermes.mission-control.owner` |
-| `SERVER_ID_LABEL` | `io.hermes.mission-control.mcp-server-id` |
+| `OWNER_LABEL` | `mission-control.owner` — `io.hermes.mission-control.owner` is still read, never written |
+| `SERVER_ID_LABEL` | `mission-control.mcp-server-id` — the `io.hermes.` spelling is still read, never written |
 
 Generated Compose files live below `MC_MCP_STACK_DIR` (`/data/mcp-stacks` in the image).
 **SQLite is the source of truth; the file can be regenerated.**
@@ -62,7 +62,7 @@ name; Mission Control attaches *itself* for the same reason before probing one.
 
 - **Hits:** `ComposeStackRenderer`, `ComposeStackManager`, `McpComposeLifecycle`,
   `McpHealthProbe`, `McpStartupReconciler`, `McpServerDeletion`; and
-  `agents/AgentMcpCatalogService.java:202`, which is where the duplicated network literal used to
+  `agents/AgentMcpCatalogService.java:205`, which is where the duplicated network literal used to
   be and now reads `ManagedMcpStack.NETWORK`. Renaming the constant is safe *because* of that;
   re-introducing a literal anywhere is the failure this class exists to prevent.
 - **Does not hit:** any Hermes container's own deployment. Agents are *attached* to the network
@@ -79,4 +79,4 @@ name; Mission Control attaches *itself* for the same reason before probing one.
 
 ## See
 
-- Source: `applications/mission-control-server/src/main/java/io/hermes/missioncontrol/mcp/ManagedMcpStack.java`
+- Source: `applications/mission-control-server/src/main/java/missioncontrol/mcp/ManagedMcpStack.java`

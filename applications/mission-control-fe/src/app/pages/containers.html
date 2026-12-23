@@ -52,6 +52,7 @@
       <div class="panel-h">
         <mc-status [status]="c.status" [live]="c.status !== 'stopped'" />
         <span class="spacer"></span>
+        @if (frameworks.multiple()) { <span class="chip off mono">{{ frameworks.label(c.framework) }}</span> }
         <span class="hash">{{ c.shortId }}</span>
       </div>
       <div class="panel-b">
@@ -172,7 +173,7 @@
         }
         <div class="modal-actions">
           <button class="btn ghost" (click)="stopping.set(null)">cancel</button>
-          @if (pending.activity.busyProfiles.length) {
+          @if (pending.activity.busyProfiles.length && canPause(pending.container)) {
             <button class="btn" (click)="pauseInstead()">pause instead — let them finish</button>
           }
           <button class="btn danger" (click)="confirmStop()">stop anyway</button>
@@ -185,7 +186,7 @@
 @if (deployOpen()) {
   <div class="scrim" mcScrim (dismiss)="deployOpen.set(false)">
     <div class="modal" role="dialog" aria-modal="true">
-      <div class="panel-h">DEPLOY HERMES CONTAINER</div>
+      <div class="panel-h">DEPLOY {{ deployLabel().toUpperCase() }} CONTAINER</div>
       <div class="modal-b">
         <div class="field">
           <label for="ctr-container-name">container name</label>
@@ -194,6 +195,16 @@
             <p class="lock-hint crit">a container name starts with a letter or digit and uses only letters, digits, dots, underscores and hyphens</p>
           }
         </div>
+        @if (frameworks.multiple()) {
+          <div class="field">
+            <label for="ctr-framework">agent framework</label>
+            <select id="ctr-framework" class="select" [(ngModel)]="deployFramework" (ngModelChange)="loadTags(deployHost)">
+              @for (f of frameworks.frameworks(); track f.id) {
+                <option [value]="f.id">{{ f.label }} — {{ f.image }}</option>
+              }
+            </select>
+          </div>
+        }
         <div class="field">
           <label for="ctr-image-version">image version</label>
           <select id="ctr-image-version" class="select" [(ngModel)]="deployVersion"
@@ -207,7 +218,7 @@
           } @else if (tagsError()) {
             <p class="lock-hint">image tags unavailable — {{ tagsError() }}</p>
           } @else if (!deployTags().length) {
-            <p class="lock-hint">No local Hermes images found on this host.</p>
+            <p class="lock-hint">No local {{ deployLabel() }} images found on this host.</p>
           }
         </div>
         <div class="field">

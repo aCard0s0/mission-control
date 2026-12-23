@@ -34,6 +34,7 @@ GET /api/containers
 GET /api/containers/dh-local/c-1/logs?tail=25
 GET /api/containers/dh-local/c-1/stats
 GET /api/credentials
+GET /api/frameworks
 GET /api/hosts
 GET /api/images/tags?hostId=dh-local
 GET /api/inference-endpoints

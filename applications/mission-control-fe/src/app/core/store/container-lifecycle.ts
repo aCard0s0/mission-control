@@ -25,12 +25,12 @@ export class ContainerLifecycle {
     name: string, version: string, profileNames: string[], hostId = 'dh-local',
     resources: ContainerResources = HERMES_BASELINE,
     access: HostAccess = NO_HOST_ACCESS,
-    defaultTemplateId: string | null = null,
+    defaultTemplateId: string | null = null, framework = '',
   ): Promise<string> {
     return this.activity.run(`deploying ${name}`, async () => {
       try {
         const r = await this.ctx.api.containers.deploy(
-          hostId, name, version, profileNames, resources, access, defaultTemplateId);
+          hostId, name, version, profileNames, resources, access, defaultTemplateId, framework);
         await new Promise(resolve => setTimeout(resolve, 600));
         await this.containers.refresh();
         this.containers.select(r.id);
@@ -91,7 +91,7 @@ export class ContainerLifecycle {
       const r = await this.ctx.api.containers.update(container.hostId, id, version, access);
       await this.containers.refresh();
       if (wasSelected) this.containers.select(r.id);
-      void this.images.refresh(container.hostId, true);   // the tag is pulled now
+      void this.images.refresh(container.hostId, container.framework, true);   // the tag is pulled now
       return r.id;
     } catch (e) {
       this.ctx.toastFailure('update', e);

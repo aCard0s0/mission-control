@@ -139,6 +139,7 @@ export interface HermesContainer {
   shortId: string;
   hostId: string;              // DockerHost this container runs on
   status: ContainerStatus;
+  framework: string;              // agent framework id; '' when the backend did not say
   image: string;
   version: string;
   imageDigest: string | null;     // registry digest of the image it runs, null if never pulled

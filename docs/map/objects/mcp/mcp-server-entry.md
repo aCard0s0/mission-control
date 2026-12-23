@@ -4,7 +4,7 @@ cluster: mcp
 universe: live
 status: verified
 verified: claude/mission-control-defect-review-7b1c8c @ ff1564e · 2026-09-04
-entity: applications/mission-control-server/src/main/java/io/hermes/missioncontrol/mcp/McpRegistryService.java
+entity: applications/mission-control-server/src/main/java/missioncontrol/mcp/McpRegistryService.java
 ---
 
 # MCP server entry
@@ -112,5 +112,5 @@ with daemon access — as with all container environment variables.
 
 ## See
 
-- Source: `applications/mission-control-server/src/main/java/io/hermes/missioncontrol/mcp/`
+- Source: `applications/mission-control-server/src/main/java/missioncontrol/mcp/`
 - `docs/architecture.md`, "MCP server catalog and Compose projects"

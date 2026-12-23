@@ -4,7 +4,7 @@ cluster: dashboard
 universe: live
 status: verified
 verified: main @ 7d99214 · 2026-09-03
-entity: applications/mission-control-server/src/main/java/io/hermes/missioncontrol/prompts/
+entity: applications/mission-control-server/src/main/java/missioncontrol/prompts/
 ---
 
 # Prompt
@@ -56,4 +56,4 @@ flag does not.
 
 ## See
 
-- Source: `applications/mission-control-server/src/main/java/io/hermes/missioncontrol/prompts/`
+- Source: `applications/mission-control-server/src/main/java/missioncontrol/prompts/`

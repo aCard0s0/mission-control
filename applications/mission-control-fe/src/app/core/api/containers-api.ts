@@ -34,17 +34,18 @@ export class ContainersApi {
    * `defaultTemplateId` names a blueprint for the `default` agent the image creates; null
    * leaves it as hermes makes it. Allowed the same budget as an update: a cold host pulls the
    * image, the gateway has to pass readiness, and a blueprint is some forty hermes calls more.
+   * `framework` is an {@link ApiFramework} id; blank leaves the choice to the server's default.
    */
   deploy(
     hostId: string, name: string, version: string, profiles: string[],
     resources: ContainerResources, access: HostAccess = NO_HOST_ACCESS,
-    defaultTemplateId: string | null = null,
+    defaultTemplateId: string | null = null, framework = '',
   ): Promise<{ id: string }> {
     return this.http.post('/api/containers', {
       hostId, name, version, profiles,
       memoryMb: resources.memoryMb, cpus: resources.cpus,
       ports: access.ports, env: access.env, mounts: access.mounts,
-      defaultTemplateId,
+      defaultTemplateId, framework: framework || undefined,
     }, 300_000);
   }
 
@@ -74,7 +75,9 @@ export class ContainersApi {
       { version, ports: access.ports, env: access.env, mounts: access.mounts }, 300_000);
   }
 
-  imageTags(hostId: string): Promise<ApiImageTags> {
-    return this.http.get(`/api/images/tags?hostId=${seg(hostId)}`);
+  /** The tags of `framework`'s image on this host; blank means the server's default framework. */
+  imageTags(hostId: string, framework = ''): Promise<ApiImageTags> {
+    const query = framework ? `&framework=${seg(framework)}` : '';
+    return this.http.get(`/api/images/tags?hostId=${seg(hostId)}${query}`);
   }
 }

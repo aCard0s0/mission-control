@@ -8,11 +8,12 @@ import { ActivityStore } from './core/store/activity-store';
 import { signInRequired } from './core/hermes-api';
 import { HermesContainer } from './core/models';
 import { button, el, press, settle, text } from './testing/dom';
-import { provideStores } from './testing/store';
+import { FRAMEWORKS } from './testing/models';
+import { knowFrameworks, provideStores } from './testing/store';
 
 const container = (id: string, patch: Partial<HermesContainer> = {}): HermesContainer => ({
   id, name: id, shortId: id.slice(0, 4), hostId: 'dh-local', status: 'running',
-  image: 'nousresearch/hermes-agent', version: 'v2026.8.3', imageDigest: null, release: null, startedAt: 1,
+  framework: 'hermes', image: 'nousresearch/hermes-agent', version: 'v2026.8.3', imageDigest: null, release: null, startedAt: 1,
   cpu: 12, ram: 512, ramTotal: 4096, disk: 1, diskTotal: 0, netIn: 0, netOut: 0,
   cpuHist: [], ramHist: [], netHist: [], published: [], ...patch,
 });
@@ -82,6 +83,32 @@ describe('App shell', () => {
       'MCP Servers', 'Prompts', 'Skills', 'Ops Board', 'Calendar', 'Webhooks',
       'CLI Reference', 'Server Logs',
     ]);
+  });
+
+  it('drops the pages the selected container\u2019s framework has nothing behind', () => {
+    const { fixture } = render(storeStub([container('claw-prod', { framework: 'openclaw' })]));
+    knowFrameworks(FRAMEWORKS);
+    fixture.detectChanges();
+
+    const links = Array.from(el(fixture).querySelectorAll('nav a'))
+      .map(a => (a.textContent ?? '').trim());
+    expect(links).not.toContain('Calendar');
+    expect(links).not.toContain('Webhooks');
+    expect(links).toContain('Skills');
+    // and the header says which framework the selected container runs
+    expect(el(fixture).querySelector('.ctx-btn .chip')!.textContent).toContain('OpenClaw');
+  });
+
+  it('keeps every page, and names no framework, when Hermes is the only one', () => {
+    const { fixture } = render(storeStub([container('hermes-prod')]));
+    knowFrameworks([FRAMEWORKS[0]]);
+    fixture.detectChanges();
+
+    const links = Array.from(el(fixture).querySelectorAll('nav a'))
+      .map(a => (a.textContent ?? '').trim());
+    expect(links).toContain('Calendar');
+    expect(links).toContain('Webhooks');
+    expect(el(fixture).querySelector('.ctx-btn .chip')).toBeNull();
   });
 
   it('shows the sign-in form and nothing else while the backend refuses this browser', () => {

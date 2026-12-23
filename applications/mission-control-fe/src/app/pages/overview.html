@@ -7,6 +7,7 @@
     <div class="head-meta mono">
       <mc-status [status]="ctr.status" [live]="ctr.status !== 'stopped'" />
       <span class="sep">·</span>
+      @if (frameworks.multiple()) { <span class="chip off">{{ frameworks.label(ctr.framework) }}</span> }
       <span>{{ ctr.image }}:{{ version(ctr) }}</span>
       @if (tracks(ctr); as tag) {
         <span class="tracks" [title]="'follows the ' + tag + ' tag, so it moves when that does'">
@@ -151,6 +152,7 @@
       </div>
 
       <!-- jobs — the card itself opens the calendar, so it carries no link of its own -->
+      @if (frameworks.supports(ctr.framework, 'CRON')) {
       <div class="panel nav" data-reveal role="button" tabindex="0" title="open the calendar"
            (click)="go('/calendar')" (keydown.enter)="go('/calendar')"
            (keydown.space)="go('/calendar'); $event.preventDefault()">
@@ -178,6 +180,7 @@
           }
         </div>
       </div>
+      }
     </div>
 
     <!-- log tail — full width -->

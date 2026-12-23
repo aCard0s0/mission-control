@@ -61,6 +61,14 @@ describe('HermesApi request handling', () => {
       .rejects.toThrow('host still owns two containers');
   });
 
+  it('surfaces why a framework refused, which is all a 501 has to say', async () => {
+    // a capability the container's framework lacks answers 501; a bare "501" in a toast
+    // would read as a broken dashboard rather than as "OpenClaw cannot do that"
+    respond(JSON.stringify({ error: 'OpenClaw does not support scheduled jobs' }), { status: 501 });
+    await expect(new HermesApi('').hosts.list())
+      .rejects.toThrow('OpenClaw does not support scheduled jobs');
+  });
+
   it('falls back to the status code when the error body is not JSON', async () => {
     // an nginx/gateway 502 is HTML, and JSON.parse on it must not mask the failure
     respond('<html>502 Bad Gateway</html>', { status: 502 });

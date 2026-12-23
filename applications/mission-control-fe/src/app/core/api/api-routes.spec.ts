@@ -27,6 +27,8 @@ interface Case {
 }
 
 const cases: Record<string, Case> = {
+  'frameworks': { call: a => a.frameworks(), method: 'GET', url: '/api/frameworks' },
+
   // ── hosts ──────────────────────────────────────────────────────────────
   'hosts.list': { call: a => a.hosts.list(), method: 'GET', url: '/api/hosts' },
   'hosts.add': {
@@ -515,6 +517,30 @@ describe('HermesApi request composition', () => {
     await api.agents.setup({ hostId: 'dh/1', containerId: 'c 1', name: '../root' });
 
     expect(recorded[0].url).toBe('/api/agents/dh%2F1/c%201/..%2Froot/setup');
+  });
+
+  it('names the framework on a tag lookup only when one is chosen', async () => {
+    // kept out of the table above: the query string would publish a second line for a
+    // route the contract already lists
+    const api = new HermesApi('');
+    await api.containers.imageTags('dh-local', 'openclaw');
+    await api.containers.imageTags('dh-local', '');
+
+    expect(recorded.map(r => r.url)).toEqual([
+      '/api/images/tags?hostId=dh-local&framework=openclaw',
+      '/api/images/tags?hostId=dh-local',
+    ]);
+  });
+
+  it('deploys the chosen framework, and leaves the key out when none is', async () => {
+    const api = new HermesApi('');
+    const size = { memoryMb: 4096, cpus: 4 };
+    await api.containers.deploy('dh-local', 'claw-1', 'v1', [], size, undefined, null, 'openclaw');
+    await api.containers.deploy('dh-local', 'hermes-1', 'v1', [], size);
+
+    expect(recorded[0].body).toMatchObject({ name: 'claw-1', framework: 'openclaw' });
+    // an absent key is what an older deploy sent, and what the backend reads as its default
+    expect(recorded[1].body).not.toHaveProperty('framework');
   });
 
   it('sends no body for a bodyless POST rather than the string "undefined"', async () => {

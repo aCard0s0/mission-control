@@ -2,6 +2,7 @@ import { Injectable, computed, inject } from '@angular/core';
 import { AgentStore } from './agent-store';
 import { BoardStore } from './board-store';
 import { ContainerStore } from './container-store';
+import { FrameworkStore } from './framework-store';
 import { HostStore } from './host-store';
 import { ImageCatalogStore } from './image-catalog-store';
 import { InferenceEndpointStore } from './inference-endpoint-store';
@@ -72,6 +73,7 @@ export class LiveSync {
   private readonly endpoints = inject(InferenceEndpointStore);
   private readonly images = inject(ImageCatalogStore);
   private readonly jobs = inject(JobStore);
+  private readonly frameworks = inject(FrameworkStore);
 
   async probeBackend(): Promise<void> {
     try {
@@ -99,6 +101,7 @@ export class LiveSync {
         this.containers.refresh(), this.board.refresh(), this.templates.refresh(),
         this.skills.refresh(), this.credentials.refresh(),
         this.mcp.refresh(), this.mcp.refreshRetainedResources(),
+        this.frameworks.refresh(),   // before the profile reads: it decides which of them are asked
       ]);
       await this.agents.refresh();   // needs the container list
     } catch (e) {

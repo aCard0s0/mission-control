@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
 import { MC_CONFIG, McRuntimeConfig, runtimeConfig } from '../core/app-config';
-import { ApiAgentProfile, ApiContainer } from '../core/hermes-api';
+import { ApiAgentProfile, ApiContainer, ApiFramework } from '../core/hermes-api';
 import { AgentMcpStore } from '../core/store/agent-mcp-store';
 import { AgentRemoval } from '../core/store/agent-removal';
 import { AgentSetupStore } from '../core/store/agent-setup-store';
@@ -12,6 +12,7 @@ import { ContainerLifecycle } from '../core/store/container-lifecycle';
 import { ContainerStore } from '../core/store/container-store';
 import { CredentialStore } from '../core/store/credential-store';
 import { HostStore } from '../core/store/host-store';
+import { FrameworkStore } from '../core/store/framework-store';
 import { ImageCatalogStore } from '../core/store/image-catalog-store';
 import { JobStore } from '../core/store/job-store';
 import { LiveSync } from '../core/store/live-sync';
@@ -64,7 +65,7 @@ export const testSlices = (api: unknown = {}): StoreSlices => {
 /** One container as the backend reports it. */
 export const apiContainer = (patch: Partial<ApiContainer> = {}): ApiContainer => ({
   id: 'c-1', shortId: 'aa11bb2', name: 'hermes-prod', hostId: 'dh-local', status: 'running',
-  image: 'nousresearch/hermes-agent', version: 'v2026.8.3', imageDigest: null, release: null,
+  framework: 'hermes', image: 'nousresearch/hermes-agent', version: 'v2026.8.3', imageDigest: null, release: null,
   startedAt: 10, sizeRootFsGb: 2,
   profiles: ['atlas'], ports: [], ...patch,
 });
@@ -129,6 +130,7 @@ export const storeSlices = () => {
     get credentials() { return TestBed.inject(CredentialStore); },
     get logs() { return TestBed.inject(LogStore); },
     get images() { return TestBed.inject(ImageCatalogStore); },
+    get frameworks() { return TestBed.inject(FrameworkStore); },
     get agents() { return TestBed.inject(AgentStore); },
     get removal() { return TestBed.inject(AgentRemoval); },
     get skills() { return TestBed.inject(AgentSkillStore); },
@@ -201,6 +203,7 @@ const SLICE_TOKENS = {
   credentials: CredentialStore,
   ctx: StoreContext,
   hosts: HostStore,
+  frameworks: FrameworkStore,
   images: ImageCatalogStore,
   jobs: JobStore,
   lifecycle: ContainerLifecycle,
@@ -230,3 +233,11 @@ export function provideStores(
     .filter(([slice]) => slice in SLICE_TOKENS)
     .map(([slice, value]) => ({ provide: SLICE_TOKENS[slice as StoreSliceName], useValue: value }));
 }
+
+/**
+ * Makes the frameworks known to an already-configured TestBed, the way {@link LiveSync}'s first
+ * load does. The real slice rather than a stub: it holds a list and nothing else, and what a
+ * page spec is asking is what the page does once that list says OpenClaw has no scheduler.
+ */
+export const knowFrameworks = (list: ApiFramework[]): void =>
+  TestBed.inject(FrameworkStore).frameworks.set(list);

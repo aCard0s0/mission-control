@@ -4,7 +4,7 @@ cluster: dashboard
 universe: live
 status: verified
 verified: main @ 976a9c9 · 2026-08-28
-entity: applications/mission-control-server/src/main/java/io/hermes/missioncontrol/board/
+entity: applications/mission-control-server/src/main/java/missioncontrol/board/
 ---
 
 # Board task
@@ -36,7 +36,7 @@ why an upgrade has to repoint it explicitly.
 - **owned-by:** a container, by id only
 - **joins:** [Container](../docker/container.md) by `container_id` — **repointed in one
   transaction when an upgrade mints a new id**, alongside `mcp_agent_links`
-  (`docker/ContainerUpdateService.java:53`). A failed remap is retried once after 200 ms and then
+  (`docker/ContainerUpdateService.java:55`). A failed remap is retried once after 200 ms and then
   logged; it does **not** undo a healthy update, because the container is already on the new
   image and undoing that to preserve a task link would trade a working Agent for a bookkeeping
   detail. All tables move in one transaction, so a partial remap cannot split rows across ids
@@ -58,4 +58,4 @@ why an upgrade has to repoint it explicitly.
 
 ## See
 
-- Source: `applications/mission-control-server/src/main/java/io/hermes/missioncontrol/board/`
+- Source: `applications/mission-control-server/src/main/java/missioncontrol/board/`

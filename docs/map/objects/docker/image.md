@@ -4,7 +4,7 @@ cluster: docker
 universe: live
 status: verified
 verified: main @ 7d99214 · 2026-09-03
-entity: applications/mission-control-server/src/main/java/io/hermes/missioncontrol/docker/ImageRef.java
+entity: applications/mission-control-server/src/main/java/missioncontrol/docker/ImageRef.java
 ---
 
 # Image
@@ -51,7 +51,7 @@ about whether you are current — which is why [Container](container.md) carries
 ## If you change this
 
 - **Hits:** the version picker and upgrade flow; `core/store/image-catalog-store.ts` — note it
-  polls on a **300 s** period, by far the slowest (`core/store/live-sync.ts:27`), because each
+  polls on a **300 s** period, by far the slowest (`core/store/live-sync.ts:28`), because each
   lookup probes the daemon and published tags change on the order of days.
 - **Does not hit:** a running container. Docker cannot swap the image of a running container —
   changing tags is a *replacement*, which is [upgrade-image](../../processes/upgrade-image.md),
@@ -67,4 +67,4 @@ about whether you are current — which is why [Container](container.md) carries
 
 ## See
 
-- Source: `applications/mission-control-server/src/main/java/io/hermes/missioncontrol/docker/ImageRef.java`
+- Source: `applications/mission-control-server/src/main/java/missioncontrol/docker/ImageRef.java`

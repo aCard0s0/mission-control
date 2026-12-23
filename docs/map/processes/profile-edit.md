@@ -27,13 +27,13 @@ changes.
 
 The read side is the mirror argument: `hermes cron list` prints a boxed table, which is
 *presentation* and drifts on any release. `<profile>/cron/jobs.json` is a plain JSON document
-carrying every field the API needs (`agents/HermesCron.java:19`).
+carrying every field the API needs (`framework/hermes/HermesCron.java:20`).
 
 Two seams, one each, and both are shared on purpose:
 
 - **`HermesContainerFiles`** owns the exec seam — every profile file read.
 - **`HermesCli`** owns how a profile-scoped command is spelled, and the reading of what it
-  answers (`agents/HermesCli.java:13`). `HermesCron` and `HermesWebhooks` had each grown their
+  answers (`framework/hermes/HermesCli.java:13`). `HermesCron` and `HermesWebhooks` had each grown their
   own copy of the same five helpers, three of them byte-for-byte identical. One of those helpers
   carries a rule worth having once: hermes writes ISO-8601 with an offset but **not always**, so
   a bare instant has to be tried second, and a value neither parser understands must not fail
@@ -42,7 +42,7 @@ Two seams, one each, and both are shared on purpose:
 ## Steps
 
 1. Resolve the host at the edge; `requireConnected(hostId)`.
-2. Read: `HermesContainerFiles` → the path from `ProfilePaths` (`agents/ProfilePaths.java:28`).
+2. Read: `HermesContainerFiles` → the path from `ProfilePaths` (`framework/hermes/ProfilePaths.java:30`).
 3. Write, as user `mc.terminal.user` (default `hermes`) — a root exec writing into
    `/opt/data` leaves files the agent can no longer read. **Two writers, and which one is
    not a style choice:**
@@ -79,4 +79,4 @@ Two seams, one each, and both are shared on purpose:
 
 - Objects: [profile](../objects/agents/profile.md), [cron job](../objects/agents/cron-job.md),
   [webhook subscription](../objects/agents/webhook-subscription.md)
-- Source: `.../agents/HermesCli.java`, `.../agents/ProfilePaths.java`
+- Source: `.../framework/hermes/HermesCli.java`, `.../framework/hermes/ProfilePaths.java`

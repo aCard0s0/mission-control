@@ -4,7 +4,7 @@ cluster: agents
 universe: live
 status: verified
 verified: main @ 976a9c9 · 2026-08-28
-entity: applications/mission-control-server/src/main/java/io/hermes/missioncontrol/agents/HermesWebhooks.java
+entity: libs/agent-framework-hermes/src/main/java/missioncontrol/framework/hermes/HermesWebhooks.java
 ---
 
 # Webhook subscription
@@ -41,7 +41,7 @@ Three consequences, all implemented:
   a second listener on 8644 never binds — and hermes reports that only in the gateway log of a
   profile nobody has open. Enabling a listener therefore refuses a port another profile in the
   same container holds and walks a defaulted one up from 8644 (`DEFAULT_PORT`,
-  `agents/HermesWebhooks.java:59`) to the first free port. This is why
+  `framework/hermes/HermesWebhooks.java:61`) to the first free port. This is why
   [`ProfileInventory`](profile.md) is a shared component.
 
 **Hermes generates each route's HMAC secret**, so no secret travels through the dashboard to
@@ -51,7 +51,7 @@ only a masked tail; revealing it in full is a separate, deliberate request.
 ## Shape
 
 - File: `/opt/data/profiles/<name>/webhook_subscriptions.json`, keyed by route name —
-  `agents/ProfilePaths.java:61`
+  `framework/hermes/ProfilePaths.java:63`
 - A route needs the profile's `platforms.webhook` listener enabled first, which is a **config
   write**, not a webhook write.
 
@@ -82,5 +82,5 @@ only a masked tail; revealing it in full is a separate, deliberate request.
 
 ## See
 
-- Source: `applications/mission-control-server/src/main/java/io/hermes/missioncontrol/agents/HermesWebhooks.java`
+- Source: `framework/hermes/HermesWebhooks.java`
 - The full argument: `docs/architecture.md`, "Exposing a webhook listener is the operator's job, deliberately"

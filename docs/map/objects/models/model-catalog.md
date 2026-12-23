@@ -4,7 +4,7 @@ cluster: models
 universe: live
 status: verified
 verified: main @ 637e0e1 · 2026-09-22
-entity: applications/mission-control-server/src/main/java/io/hermes/missioncontrol/models/ModelCatalogService.java
+entity: applications/mission-control-server/src/main/java/missioncontrol/models/ModelCatalogService.java
 ---
 
 # Model catalog
@@ -36,7 +36,7 @@ to record that only two of them were named in the declarations, which is no long
 
 All three are now named on both sides: the record comment lists them
 (`models/ModelCatalogDto.java:9`) and the frontend union is `'catalog' \| 'config' \| 'live'`
-(`core/api/api-types.ts:504`), with no trailing `\| string` left to let an unnamed value
+(`core/api/api-types.ts:512`), with no trailing `\| string` left to let an unnamed value
 type-check. [docs/api.md](../../../api.md) had it right throughout.
 
 The frontend carries it through as `ModelCatalog` (`core/models.ts`) and shows it as a hint on
@@ -90,4 +90,4 @@ point the create it fed could not be submitted either.
 
 ## See
 
-- Source: `applications/mission-control-server/src/main/java/io/hermes/missioncontrol/models/`
+- Source: `applications/mission-control-server/src/main/java/missioncontrol/models/`

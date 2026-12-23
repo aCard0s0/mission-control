@@ -4,7 +4,7 @@ cluster: dashboard
 universe: live
 status: verified
 verified: main @ 7d99214 · 2026-09-03
-entity: applications/mission-control-server/src/main/java/io/hermes/missioncontrol/prompts/PromptGroupController.java
+entity: applications/mission-control-server/src/main/java/missioncontrol/prompts/PromptGroupController.java
 ---
 
 # Prompt group
@@ -93,6 +93,6 @@ removing a prompt from group B.
 
 ## See
 
-- Source: `applications/mission-control-server/src/main/java/io/hermes/missioncontrol/prompts/`
+- Source: `applications/mission-control-server/src/main/java/missioncontrol/prompts/`
 - Routes and the *why*: [docs/api.md](../../../api.md)
 - The twin over skills: [skill group](skill-group.md)

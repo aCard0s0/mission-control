@@ -22,10 +22,10 @@ in it — or nothing at all.
 
 ## Why this shape
 
-`HermesDeployer` is split out of `DockerGateway` because **a deploy is a multi-resource
+`ContainerDeployer` is split out of `DockerGateway` because **a deploy is a multi-resource
 transaction**: a volume, one or more one-shot bootstrap containers, then the gateway itself.
 Everything after the volume creation runs inside a rollback guard, and keeping that guard
-readable is the point of the split (`docker/HermesDeployer.java:34`).
+readable is the point of the split (`docker/ContainerDeployer.java:40`).
 
 The current Hermes image initializes the default profile on first boot, so readiness is *waited
 on* rather than assumed — and if readiness or named-profile creation fails, **the container and
@@ -34,11 +34,11 @@ volume are rolled back**.
 ## Steps
 
 1. Resolve the host to a `DockerHostRef` at the edge — nothing downstream resolves hosts
-   (`docker/ContainerUpdateService.java:37` explains the same rule).
-2. Create the `mc-hermes-<name>` volume (`docker/ManagedContainer.java:42`).
+   (`docker/ContainerUpdateService.java:39` explains the same rule).
+2. Create the `mc-<framework>-<name>` volume (`docker/ManagedContainer.java:45`).
 3. Run bootstrap one-shots, labelled `mc.bootstrap` (`:38`), to seed the volume.
 4. Create the gateway container with `gateway run`, the volume at `/opt/data`, restart policy
-   `unless-stopped`, and the `mc.*` labels (`docker/ManagedContainer.java:82`) — plus whatever
+   `unless-stopped`, and the `mc.*` labels (`docker/ManagedContainer.java:93`) — plus whatever
    host access the request named: published ports, environment, bind mounts
    (`docker/HostAccess.java`), and always `host.docker.internal` and a 1 GB `/dev/shm`.
 5. Bounded readiness checks (`docker/DeploymentReadiness.java`), then create the requested named
@@ -49,7 +49,7 @@ volume are rolled back**.
    by `fleet/ContainersController.java`, which is where the agents package is reachable from:
    `docker/` must not depend on `agents/templates`, so the step crosses as a `Consumer<String>`.
 7. On any failure after step 2, step 6 included: roll back the container **and** the volume
-   (`docker/HermesDeployer.java:162`).
+   (`docker/ContainerDeployer.java:170`).
 
 ## If you change this
 
@@ -59,7 +59,7 @@ volume are rolled back**.
   `pages/containers.ts` (the deploy modal's blueprint select), `pages/agent-create-dialog.ts`,
   `profile-deploy-dialog.ts`.
 - **Hits, only when asked:** host access. `HostAccess` validates ports, environment and mounts
-  (the Docker socket and anything on `/opt/data` or `/opt/hermes` are refused), `HermesDeployer`
+  (the Docker socket and anything on `/opt/data` or `/opt/hermes` are refused), `ContainerDeployer`
   applies them to the gateway container alone, and a writable mount widens
   `HERMES_WRITE_SAFE_ROOT`. A published port is what makes a profile's
   [webhook listener](../objects/agents/webhook-subscription.md) reachable; nothing is published
@@ -80,5 +80,5 @@ volume are rolled back**.
 ## See
 
 - Objects: [container](../objects/docker/container.md), [profile](../objects/agents/profile.md)
-- Source: `applications/mission-control-server/src/main/java/io/hermes/missioncontrol/docker/HermesDeployer.java`
+- Source: `docker/ContainerDeployer.java`
 - `docs/architecture.md`, "Container deploy defaults"

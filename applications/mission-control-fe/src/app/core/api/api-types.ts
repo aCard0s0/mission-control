@@ -74,6 +74,8 @@ export interface ApiContainer {
   name: string;
   hostId: string;
   status: 'running' | 'stopped' | 'unhealthy' | 'unknown';
+  /** Which agent framework the container runs — an {@link ApiFramework} id. */
+  framework: string;
   image: string;
   version: string;
   imageDigest: string | null;
@@ -85,6 +87,21 @@ export interface ApiContainer {
   profiles: string[];
   /** Container ports the daemon publishes on the host, one row per container port. */
   ports: ApiPublishedPort[];
+}
+
+/** What a framework can be asked to do. A surface whose capability is missing answers 501. */
+export type FrameworkCapability =
+  'SETUP' | 'CRON' | 'WEBHOOKS' | 'SKILLS' | 'MCP' | 'SESSIONS' | 'PAUSE' | 'LOGS' | 'CLONE';
+
+/** One agent framework this server can deploy and manage. Static for the server's lifetime. */
+export interface ApiFramework {
+  id: string;
+  label: string;
+  /** The image repository its containers run, e.g. `nousresearch/hermes-agent`. */
+  image: string;
+  capabilities: FrameworkCapability[];
+  /** The one a deploy or a tag lookup means when it names none. */
+  isDefault: boolean;
 }
 
 export interface ApiPublishedPort {

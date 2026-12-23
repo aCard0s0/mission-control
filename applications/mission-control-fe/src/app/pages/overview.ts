@@ -4,7 +4,8 @@ import { AgentStore } from '../core/store/agent-store';
 import { ContainerLifecycle } from '../core/store/container-lifecycle';
 import { ContainerStore } from '../core/store/container-store';
 import { JobStore } from '../core/store/job-store';
-import { ImageCatalogStore } from '../core/store/image-catalog-store';
+import { FrameworkStore } from '../core/store/framework-store';
+import { ImageCatalogStore, catalogOf } from '../core/store/image-catalog-store';
 import { LogStore } from '../core/store/log-store';
 import { TerminalRequestStore } from '../core/store/terminal-request-store';
 import { AgentProfile, HermesContainer, ImageTag } from '../core/models';
@@ -33,6 +34,7 @@ export class OverviewPage {
   protected readonly jobs = inject(JobStore);
   protected readonly logs = inject(LogStore);
   protected readonly lifecycle = inject(ContainerLifecycle);
+  protected readonly frameworks = inject(FrameworkStore);
   protected readonly images = inject(ImageCatalogStore);
   protected readonly terminal = inject(TerminalRequestStore);
   private readonly router = inject(Router);
@@ -82,12 +84,12 @@ export class OverviewPage {
    */
   protected readonly update = computed<ImageTag | null>(() => {
     const container = this.c();
-    return container ? containerUpdate(container, this.images.catalog()[container.hostId]) : null;
+    return container ? containerUpdate(container, catalogOf(this.images.catalog(), container)) : null;
   });
 
   /** The version to show — the release it runs, not the pointer it followed there. */
   protected version(c: HermesContainer): string {
-    return displayVersion(c, this.images.catalog()[c.hostId]);
+    return displayVersion(c, catalogOf(this.images.catalog(), c));
   }
 
   /** The moving tag this container follows, when that is not the version itself. */
@@ -97,7 +99,7 @@ export class OverviewPage {
 
   protected updateHint(c: HermesContainer, target: ImageTag): string {
     const from = this.version(c);
-    const to = targetVersion(target, this.images.catalog()[c.hostId]);
+    const to = targetVersion(target, catalogOf(this.images.catalog(), c));
     return from === to || isFloatingTag(to)
       ? `a newer image was published on ${target.tag}` : `${from} → ${to}`;
   }
