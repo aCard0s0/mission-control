@@ -4,7 +4,7 @@ import static missioncontrol.errors.ApiErrors.brief;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import missioncontrol.errors.ConnectionFailure;
-import missioncontrol.errors.UpstreamUnavailableException;
+import missioncontrol.framework.UpstreamUnavailableException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;

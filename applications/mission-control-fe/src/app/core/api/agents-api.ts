@@ -1,6 +1,6 @@
 import {
   ApiAgentProfile, ApiAgentSetup, ApiAuxiliaryModel, ApiChatMessage, ApiContainerActivity,
-  ApiIntegration, ApiLogLine, ApiSession, ApiSetupAuthProvider,
+  ApiIntegration, ApiLogLine, ApiSessionPage, ApiSetupAuthProvider,
 } from './api-types';
 import { AgentCronApi } from './agent-cron-api';
 import { AgentMcpApi } from './agent-mcp-api';
@@ -85,8 +85,9 @@ export class AgentsApi {
     return this.http.post(`${agentPath(ref)}/resume`);
   }
 
-  sessions(ref: AgentRef): Promise<ApiSession[]> {
-    return this.http.get(`${agentPath(ref)}/sessions`);
+  /** Newest first. The server caps `limit` at 500 and answers 400 past it. */
+  sessions(ref: AgentRef, offset = 0, limit = 200): Promise<ApiSessionPage> {
+    return this.http.get(`${agentPath(ref)}/sessions?limit=${limit}&offset=${offset}`);
   }
 
   sessionMessages(ref: AgentRef, sessionId: string): Promise<ApiChatMessage[]> {

@@ -15,7 +15,7 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
-import missioncontrol.errors.UpstreamUnavailableException;
+import missioncontrol.framework.UpstreamUnavailableException;
 import missioncontrol.inference.InferenceEndpointRepository.EndpointRow;
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -96,10 +96,11 @@ class InferenceEndpointServiceOllamaTest {
 
     assertEquals("error", provider.status());
     assertNull(provider.version());
-    // the reason quoted is the FIRST protocol's, which is the one carrying the connect-level
-    // failure; the openai probe that also failed here has nothing more useful to say
-    assertEquals("no model server answered — check the address and that the server is running "
-        + "(ollama returned HTTP 500)", provider.detail());
+    // every attempt is quoted, by the request it made: reporting only the first one called a
+    // port serving something else entirely "ollama returned HTTP 404"
+    assertEquals("something is listening at this address, but it is not an ollama or "
+        + "OpenAI-compatible server (GET /api/version returned HTTP 500; "
+        + "GET /v1/models returned HTTP 404)", provider.detail());
   }
 
   @Test
@@ -113,6 +114,44 @@ class InferenceEndpointServiceOllamaTest {
     // the detail used to stop at generic advice; it now names why the connect failed
     assertTrue(providers.getFirst().detail().contains("refused")
         || providers.getFirst().detail().contains("timed out"), providers.getFirst().detail());
+  }
+
+  @Test
+  void aRefusedPortIsReportedOnceNotOncePerProtocol() throws Exception {
+    providerExists("http://127.0.0.1:" + closedPort());
+
+    String detail = service.check(ID).detail();
+
+    // both protocols fail the same way on a port nothing listens on; saying it twice is noise
+    assertTrue(detail.startsWith("no model server answered"), detail);
+    assertFalse(detail.contains(";"), detail);
+  }
+
+  @Test
+  void aProbeIsLoggedWhenItsStateChangesAndNotEachTimeItRuns() {
+    var appender = new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
+    var logger = (ch.qos.logback.classic.Logger)
+        org.slf4j.LoggerFactory.getLogger(InferenceEndpointService.class);
+    appender.start();
+    logger.addAppender(appender);
+    try {
+      // nothing routed yet: the stub answers 404 to both detectors, three probes running
+      service.check(ID);
+      service.check(ID);
+      service.check(ID);
+      assertEquals(1, appender.list.size(), "a server that stayed down was logged per probe");
+      assertEquals(ch.qos.logback.classic.Level.WARN, appender.list.get(0).getLevel());
+
+      route("/api/version", 200, "{\"version\":\"0.5.1\"}");
+      service.check(ID);
+      service.check(ID);
+    } finally {
+      logger.detachAppender(appender);
+    }
+    assertEquals(2, appender.list.size());
+    assertEquals(ch.qos.logback.classic.Level.INFO, appender.list.get(1).getLevel());
+    assertTrue(appender.list.get(1).getFormattedMessage().contains("recovered: ollama answered"),
+        appender.list.get(1).getFormattedMessage());
   }
 
   @Test

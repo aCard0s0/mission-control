@@ -6,6 +6,7 @@ import { NO_HOST_ACCESS, hasAccess } from '../host-access';
 import { ActivityStore } from './activity-store';
 import { ContainerStore } from './container-store';
 import { ImageCatalogStore } from './image-catalog-store';
+import { saveFile } from '../../shared/save-file';
 import { StoreContext } from './store-context';
 
 /**
@@ -100,6 +101,27 @@ export class ContainerLifecycle {
     }
   }
 
+  /**
+   * Saves every session in the container to a file, for the operator about to delete it.
+   * The export answers 200 before it has read anything, so a failure part-way arrives as its
+   * last line; a file without the closing `end` line is saved anyway and called incomplete.
+   */
+  async downloadSessions(id: string): Promise<void> {
+    const container = this.containers.byId(id);
+    if (!container) { this.ctx.gone('container'); return; }
+    try {
+      const blob = await this.ctx.api.containers.sessionsExport(container.hostId, id);
+      saveFile(blob, `sessions-${container.name}.ndjson`);
+      if (endsComplete(await blob.slice(-200).text())) {
+        this.ctx.notify(`sessions of ${container.name} downloaded`);
+      } else {
+        this.ctx.toast(`session export of ${container.name} is incomplete — its last line says why`);
+      }
+    } catch (e) {
+      this.ctx.toastFailure('session export', e);
+    }
+  }
+
   async remove(id: string): Promise<boolean> {
     const container = this.containers.byId(id);
     if (!container) return this.ctx.gone('container');
@@ -113,5 +135,14 @@ export class ContainerLifecycle {
       await this.containers.refresh(); // removal may have succeeded before volume cleanup failed
       return false;
     }
+  }
+}
+
+/** Whether an export's tail closes with its `end` line — the only proof every page was read. */
+function endsComplete(tail: string): boolean {
+  try {
+    return JSON.parse(tail.trimEnd().split('\n').pop() ?? '').type === 'end';
+  } catch {
+    return false;   // cut mid-line, or the last line is longer than the tail: not an end line
   }
 }

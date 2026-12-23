@@ -7,7 +7,7 @@ import com.github.dockerjava.api.command.PullImageResultCallback;
 import com.github.dockerjava.api.exception.NotFoundException;
 import com.github.dockerjava.api.model.Image;
 import missioncontrol.framework.AgentFramework;
-import missioncontrol.errors.UpstreamUnavailableException;
+import missioncontrol.framework.UpstreamUnavailableException;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;

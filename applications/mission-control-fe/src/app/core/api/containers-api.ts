@@ -57,6 +57,15 @@ export class ContainersApi {
     return this.http.post(`/api/containers/${seg(hostId)}/${seg(id)}/stop`);
   }
 
+  /**
+   * Every session of every profile in the container, as NDJSON. Lives under `/api/agents`
+   * because sessions are a profile's, but it is asked for from the container's delete dialog.
+   * Ten minutes: it is one exec per fifty sessions, and a backup cut short is worse than a wait.
+   */
+  sessionsExport(hostId: string, id: string): Promise<Blob> {
+    return this.http.blob(`/api/agents/${seg(hostId)}/${seg(id)}/sessions/export`, 600_000);
+  }
+
   remove(hostId: string, id: string): Promise<void> {
     return this.http.delete(`/api/containers/${seg(hostId)}/${seg(id)}`);
   }

@@ -36,7 +36,7 @@ import com.github.dockerjava.api.exception.NotFoundException;
 import com.github.dockerjava.api.model.HostConfig;
 import com.github.dockerjava.api.model.RestartPolicy;
 import missioncontrol.config.AppProperties;
-import missioncontrol.errors.UpstreamUnavailableException;
+import missioncontrol.framework.UpstreamUnavailableException;
 import java.time.Duration;
 import java.util.List;
 import java.util.ArrayList;

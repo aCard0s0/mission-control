@@ -14,7 +14,7 @@ import com.github.dockerjava.api.model.HostConfig;
 import com.github.dockerjava.api.model.RestartPolicy;
 import com.github.dockerjava.api.model.Volume;
 import missioncontrol.framework.ResourceConflictException;
-import missioncontrol.errors.UpstreamUnavailableException;
+import missioncontrol.framework.UpstreamUnavailableException;
 import missioncontrol.framework.AgentFramework;
 import missioncontrol.framework.RuntimeSpec;
 import java.util.LinkedHashSet;

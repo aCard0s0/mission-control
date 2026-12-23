@@ -33,7 +33,7 @@ annotation mapping directly makes an unmapped path fail instead of quietly succe
 
 ## Shape
 
-- Written by `core/api/api-routes.spec.ts:504` via `toMatchFileSnapshot`, deduped and sorted
+- Written by `core/api/api-routes.spec.ts:508` via `toMatchFileSnapshot`, deduped and sorted
 - Read by `RouteContractTest` and `ApiDocCoverageTest`, which find it by walking up from the
   working directory — Maven runs from the module, a developer often from the repo root
   (`contract/RepoDocs.java:19`)

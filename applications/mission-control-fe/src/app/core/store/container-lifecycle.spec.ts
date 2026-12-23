@@ -298,6 +298,32 @@ describe('ContainerLifecycle remove', () => {
     expect(listener).toHaveBeenCalledWith('');
   });
 
+  it('saves the sessions, and says so only when the export closed with its end line', async () => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => { /* no navigation */ });
+    vi.stubGlobal('URL', Object.assign(Object.create(URL), {
+      createObjectURL: () => 'blob:sessions', revokeObjectURL: vi.fn(),
+    }));
+    const whole = new Blob(['{"type":"session"}\n{"sessions":1,"type":"end","complete":true}\n']);
+    const cut = new Blob(['{"type":"session"}\n{"type":"error","error":"exec timed out"}\n']);
+    const sessionsExport = vi.fn().mockResolvedValueOnce(whole).mockResolvedValueOnce(cut)
+      .mockRejectedValueOnce(new Error('container is not running'));
+    const { lifecycle, ctx } = await loaded({ sessionsExport });
+
+    await lifecycle.downloadSessions('c-1');
+    expect(sessionsExport).toHaveBeenCalledWith('dh-local', 'c-1');
+    expect(liveNotice(ctx)).toContain('downloaded');
+
+    await lifecycle.downloadSessions('c-1');
+    expect(liveError(ctx)).toContain('incomplete');
+    expect(click).toHaveBeenCalledTimes(2);   // the partial file is still worth having
+
+    await lifecycle.downloadSessions('c-1');
+    expect(liveError(ctx)).toBe('session export failed: container is not running');
+    expect(click).toHaveBeenCalledTimes(2);
+    click.mockRestore();
+    vi.unstubAllGlobals();
+  });
+
   it('re-reads after a failure, because the delete may have got past the container', async () => {
     const list = vi.fn().mockResolvedValue([apiContainer()]);
     const { lifecycle, ctx, containers } = await loaded({

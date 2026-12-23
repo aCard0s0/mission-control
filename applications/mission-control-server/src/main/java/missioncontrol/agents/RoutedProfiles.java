@@ -4,7 +4,7 @@ import missioncontrol.agents.api.AgentProfileDto;
 import missioncontrol.agents.api.ContainerActivityDto;
 import missioncontrol.agents.api.IntegrationDto;
 import missioncontrol.agents.api.McpTestResult;
-import missioncontrol.agents.api.SessionDto;
+import missioncontrol.agents.api.SessionPageDto;
 import missioncontrol.agents.api.SkillContentDto;
 import missioncontrol.agents.api.SkillFilesDto;
 import missioncontrol.docker.ContainerIdListener;
@@ -211,8 +211,19 @@ public class RoutedProfiles implements AgentProfiles, ContainerWork, ContainerId
   }
 
   @Override
-  public List<SessionDto> listSessions(DockerHostRef host, String containerId, String profileName) {
-    return target(host, containerId).listSessions(host, containerId, profileName);
+  public SessionPageDto listSessions(DockerHostRef host, String containerId, String profileName, int limit, int offset) {
+    return target(host, containerId).listSessions(host, containerId, profileName, limit, offset);
+  }
+
+  @Override
+  public Map<String, Integer> sessionCounts(DockerHostRef host, String containerId, String profileName) {
+    return target(host, containerId).sessionCounts(host, containerId, profileName);
+  }
+
+  @Override
+  public void exportSessions(DockerHostRef host, String containerId, Map<String, Integer> expected,
+      java.io.OutputStream out) throws java.io.IOException {
+    target(host, containerId).exportSessions(host, containerId, expected, out);
   }
 
   @Override

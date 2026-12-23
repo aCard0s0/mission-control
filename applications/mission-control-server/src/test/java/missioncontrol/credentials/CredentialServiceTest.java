@@ -161,17 +161,38 @@ class CredentialServiceTest {
   }
 
   @Test
-  void anyValueForAnswersTheFirstSavedKeyItCanOpen_andEmptyWhenNoneFits() {
+  void anySavedKeyForAnswersTheFirstSavedKeyItCanOpen_andEmptyWhenNoneFits() {
     // the model-catalog refresh borrows whichever saved key fits the provider's variable
-    assertEquals(Optional.empty(), service.anyValueFor("OPENAI_API_KEY"));
+    assertEquals(Optional.empty(), service.anySavedKeyFor("OPENAI_API_KEY"));
     service.create(request("anthropic", secret("ANTHROPIC_API_KEY", "sk-ant")));
-    service.create(request("openai", secret("OPENAI_API_KEY", "sk-oai")));
+    String openaiId = service.create(request("openai", secret("OPENAI_API_KEY", "sk-oai"))).id();
 
-    assertEquals(Optional.of("sk-oai"), service.anyValueFor("OPENAI_API_KEY"));
-    assertEquals(Optional.empty(), service.anyValueFor("XAI_API_KEY"));
+    // with the credential it came from, so a rejection can be shown on that credential
+    assertEquals(Optional.of(new CredentialService.SavedKey(openaiId, "sk-oai")),
+        service.anySavedKeyFor("OPENAI_API_KEY"));
+    assertEquals(Optional.empty(), service.anySavedKeyFor("XAI_API_KEY"));
     // an envelope this key cannot open is passed over, not thrown: the job has nobody to tell
     assertEquals(Optional.empty(),
-        new CredentialService(repository, new SecretsAtRest(OTHER_KEY)).anyValueFor("OPENAI_API_KEY"));
+        new CredentialService(repository, new SecretsAtRest(OTHER_KEY)).anySavedKeyFor("OPENAI_API_KEY"));
+  }
+
+  @Test
+  void aReportedProblemShowsOnThatEntryUntilItIsLiftedOrTheCredentialIsEdited() {
+    String id = service.create(request("openai", secret("OPENAI_API_KEY", "sk-oai"))).id();
+    assertNull(service.list().getFirst().entries().getFirst().problem());
+
+    service.reportProblem(id, "OPENAI_API_KEY", "rejected by openai-api (HTTP 401)");
+    assertEquals("rejected by openai-api (HTTP 401)",
+        service.list().getFirst().entries().getFirst().problem());
+
+    // the same key working again lifts it
+    service.reportProblem(id, "OPENAI_API_KEY", null);
+    assertNull(service.list().getFirst().entries().getFirst().problem());
+
+    // and so does an edit: what was said about the old key is not a verdict on the new one
+    service.reportProblem(id, "OPENAI_API_KEY", "rejected by openai-api (HTTP 401)");
+    service.update(id, request("openai", secret("OPENAI_API_KEY", "sk-replaced")));
+    assertNull(service.list().getFirst().entries().getFirst().problem());
   }
 
   @Test

@@ -127,6 +127,7 @@ class ApiContractTest {
     CONTRACT.put("ApiGateway", GatewayDto.class);
     CONTRACT.put("ApiContainerActivity", ContainerActivityDto.class);
     CONTRACT.put("ApiSession", SessionDto.class);
+    CONTRACT.put("ApiSessionPage", missioncontrol.agents.api.SessionPageDto.class);
     CONTRACT.put("ApiAuxiliaryModel", AuxiliaryModelSpec.class);
     // agent setup
     CONTRACT.put("ApiAgentSetup", AgentSetupDto.class);
@@ -278,9 +279,10 @@ class ApiContractTest {
       responseTypes.add(type);
     }
     // not payload shapes: a bare value, nothing, or the chat history, which hermes builds
-    // inside the container and this service only relays — there is no record here to pin
+    // inside the container and this service only relays — there is no record here to pin.
+    // Blob is a file to save (the session export) and Response the transport's own return
     responseTypes.removeAll(
-        Set.of("T", "void", "boolean", "string", "number", "ApiChatMessage"));
+        Set.of("T", "void", "boolean", "string", "number", "ApiChatMessage", "Blob", "Response"));
 
     Set<String> uncovered = new TreeSet<>(responseTypes);
     uncovered.removeAll(CONTRACT.keySet());

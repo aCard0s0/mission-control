@@ -7,7 +7,7 @@ import static missioncontrol.docker.ContainerIds.shortId;
 import com.github.dockerjava.api.DockerClient;
 import com.github.dockerjava.api.exception.NotFoundException;
 import missioncontrol.framework.ResourceConflictException;
-import missioncontrol.errors.UpstreamUnavailableException;
+import missioncontrol.framework.UpstreamUnavailableException;
 import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;

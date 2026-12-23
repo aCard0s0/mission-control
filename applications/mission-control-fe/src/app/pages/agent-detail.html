@@ -212,6 +212,9 @@
       <div class="panel" data-reveal>
         <div class="panel-h">
           SESSIONS
+          @if (sessions()?.length) {
+            <span class="faint mono">{{ sessions()!.length }} of {{ sessionsTotal() }}@if (sessionsArchived()) { · {{ sessionsArchived() }} archived not listed }</span>
+          }
           <span class="spacer"></span>
           @if (sessionsLoading()) { <span class="faint">loading…</span> }
           <button class="btn sm ghost" [disabled]="sessionsLoading()" (click)="loadSessions()">refresh</button>
@@ -230,6 +233,9 @@
             </div>
           }
           @if (sessions() !== null && !sessions()!.length) { <p class="dim">No sessions recorded for this agent.</p> }
+          @if ((sessions()?.length ?? 0) < sessionsTotal()) {
+            <button class="btn sm ghost" [disabled]="sessionsLoading()" (click)="loadMoreSessions()">load older sessions</button>
+          }
         </div>
       </div>
     }

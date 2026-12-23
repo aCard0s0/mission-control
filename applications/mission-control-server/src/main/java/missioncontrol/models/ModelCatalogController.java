@@ -32,7 +32,10 @@ public class ModelCatalogController {
 
   @PostMapping("/{provider}")
   public ModelCatalogDto live(@PathVariable String provider, @RequestBody LiveModelsRequest request) {
-    return catalog.live(provider, apiKey(provider, request));
+    boolean saved = request.credentialId() != null && !request.credentialId().isBlank();
+    // the id travels with the key so a provider rejecting it can be shown on that credential
+    String key = apiKey(provider, request);
+    return saved ? catalog.live(provider, key, request.credentialId()) : catalog.live(provider, key);
   }
 
   /**

@@ -270,6 +270,20 @@ class ApiGatewayTest {
   }
 
   @Test
+  void aSessionExportIsRefusedRatherThanReturnedCutShort() {
+    // a whole history as one body would be truncated at the cap; the listing it points to
+    // instead says how many sessions there are, so the caller can tell when it has them all
+    for (String path : new String[] {
+        "/api/agents/dh-local/c1/default/sessions/export",
+        "/api/agents/dh-local/c1/sessions/export",
+        "/api/agents/dh-local/c1/sessions/export/"}) {
+      ApiGateway.Result result = full().call(get(path), null);
+      assertRefusedBeforeSending(result);
+      assertTrue(result.text().contains("limit and offset"), result.text());
+    }
+  }
+
+  @Test
   void theSecretRefusalAppliesWhateverTheMethod() {
     assertRefusedBeforeSending(full().call(JSON.createObjectNode().put("method", "POST")
         .put("path", "/api/a/b/c/webhooks/r/secret"), null));

@@ -5,7 +5,7 @@ import static org.mockito.Mockito.when;
 import missioncontrol.agents.api.AgentProfileDto;
 import missioncontrol.agents.api.GatewayDto;
 import missioncontrol.framework.DockerHostRef;
-import missioncontrol.errors.UpstreamUnavailableException;
+import missioncontrol.framework.UpstreamUnavailableException;
 import missioncontrol.hosts.HostService;
 import java.util.List;
 

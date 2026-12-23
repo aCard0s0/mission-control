@@ -14,7 +14,7 @@ import missioncontrol.framework.DockerHostRef;
 import missioncontrol.docker.ImageCatalogService;
 import missioncontrol.docker.ImageTagsDto;
 import missioncontrol.errors.ApiExceptionHandler;
-import missioncontrol.errors.UpstreamUnavailableException;
+import missioncontrol.framework.UpstreamUnavailableException;
 import missioncontrol.hosts.HostService;
 import java.util.List;
 import java.util.NoSuchElementException;

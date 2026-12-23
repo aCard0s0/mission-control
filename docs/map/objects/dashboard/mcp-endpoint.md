@@ -28,12 +28,12 @@ responses, no SSE, no session id.
 - `McpEndpointController` — `POST /mcp`, JSON-RPC parsing and the five methods
   (`mcpendpoint/McpEndpointController.java:115`); the session playbook a client is handed is
   `INSTRUCTIONS` (`mcpendpoint/McpEndpointController.java:54`)
-- `ApiGateway` — `api_call`: the path guard (`mcpendpoint/ApiGateway.java:221`), read mode
-  (`mcpendpoint/ApiGateway.java:118`), the secret-route deny (`mcpendpoint/ApiGateway.java:68`),
+- `ApiGateway` — `api_call`: the path guard (`mcpendpoint/ApiGateway.java:235`), read mode
+  (`mcpendpoint/ApiGateway.java:126`), the secret-route deny (`mcpendpoint/ApiGateway.java:68`),
   the body cap (`mcpendpoint/ApiGateway.java:43`) and the in-flight cap
   (`mcpendpoint/ApiGateway.java:58`). It marks its loopback request
-  (`mcpendpoint/ApiGateway.java:154`) and refuses a write carrying the redaction placeholder
-  (`mcpendpoint/ApiGateway.java:162`)
+  (`mcpendpoint/ApiGateway.java:168`) and refuses a write carrying the redaction placeholder
+  (`mcpendpoint/ApiGateway.java:176`)
 - `RedactedOverMcp` — on a request carrying that mark, writes a profile's `configYaml` without
   comments or secrets (`agents/api/RedactedOverMcp.java:75`)
 - `ApiReference` — `api_reference`: the live route list and the sections of `docs/api.md`

@@ -3,7 +3,7 @@ package missioncontrol.docker;
 import missioncontrol.framework.DockerHostRef;
 
 import com.github.dockerjava.api.DockerClient;
-import missioncontrol.errors.UpstreamUnavailableException;
+import missioncontrol.framework.UpstreamUnavailableException;
 import missioncontrol.framework.AgentFramework;
 import java.time.Duration;
 import java.util.List;

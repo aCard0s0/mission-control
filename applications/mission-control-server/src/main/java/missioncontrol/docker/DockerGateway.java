@@ -152,7 +152,9 @@ public class DockerGateway {
   public UpgradeResult upgrade(
       DockerHostRef host, String containerId, String version, HostAccess access) {
     lifecycle.assertNothingInFlight(containerId);   // an upgrade stops the container too
-    return upgrader.upgrade(host, containerId, version, access);
+    UpgradeResult result = upgrader.upgrade(host, containerId, version, access);
+    statsStreams.forget(host, result.oldContainerId());   // that id is gone for good
+    return result;
   }
 
   public void start(DockerHostRef host, String containerId) {
@@ -164,6 +166,7 @@ public class DockerGateway {
   }
 
   public void remove(DockerHostRef host, String containerId) {
+    statsStreams.forget(host, containerId);   // before the removal, not left for the daemon to cut
     lifecycle.remove(host, containerId);
   }
 }

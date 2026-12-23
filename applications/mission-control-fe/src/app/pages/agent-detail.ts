@@ -24,6 +24,7 @@ import { ChatMessage, LogEntry, SessionInfo } from '../core/models';
 import { FrameworkCapability } from '../core/hermes-api';
 import { SessionViewer } from './session-viewer';
 import { Scrim } from '../shared/scrim';
+import { saveFile } from '../shared/save-file';
 
 type Tab = 'overview' | 'setup' | 'skills' | 'mcp' | 'jobs' | 'activity' | 'files' | 'sessions';
 
@@ -121,6 +122,10 @@ export class AgentDetailPage {
   // sessions tab — lazy loaded on first entry (like setup)
   protected readonly sessions = signal<SessionInfo[] | null>(null);
   protected readonly sessionsLoading = signal(false);
+  /** Every unarchived session in the store, and the archived ones the list never shows —
+   *  what tells a list of 200 apart from a profile that has exactly 200. */
+  protected readonly sessionsTotal = signal(0);
+  protected readonly sessionsArchived = signal(0);
   protected readonly viewingSession = signal<SessionView | null>(null);
 
 
@@ -220,8 +225,33 @@ export class AgentDetailPage {
     if (!a || this.sessionsLoading()) return;
     this.sessionsLoading.set(true);
     try {
-      const list = await this.setup.sessions(a.id).catch(() => null);
-      if (this.agent()?.id === a.id) this.sessions.set(list ?? []);
+      const page = await this.setup.sessions(a.id).catch(() => null);
+      if (this.agent()?.id === a.id) {
+        this.sessions.set(page?.sessions ?? []);
+        this.sessionsTotal.set(page?.total ?? 0);
+        this.sessionsArchived.set(page?.archived ?? 0);
+      }
+    } finally {
+      this.sessionsLoading.set(false);
+    }
+  }
+
+  /** Appends the next page — older sessions, since the list is newest first. */
+  protected async loadMoreSessions(): Promise<void> {
+    const a = this.agent();
+    const have = this.sessions() ?? [];
+    if (!a || this.sessionsLoading()) return;
+    this.sessionsLoading.set(true);
+    try {
+      const page = await this.setup.sessions(a.id, have.length).catch(() => null);
+      if (page && this.agent()?.id === a.id) {
+        // a session recorded since the first page shifts every later row down by one, so the
+        // next page can open with a row already on screen
+        const seen = new Set(have.map(s => s.id));
+        this.sessions.set([...have, ...page.sessions.filter(s => !seen.has(s.id))]);
+        this.sessionsTotal.set(page.total);
+        this.sessionsArchived.set(page.archived);
+      }
     } finally {
       this.sessionsLoading.set(false);
     }
@@ -252,12 +282,7 @@ export class AgentDetailPage {
     if (!messages) messages = await this.setup.sessionMessages(a.id, s.id).catch(() => null);
     if (messages == null) { this.ctx.toast('session download failed'); return; }
     const blob = new Blob([JSON.stringify(messages, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${a.name}-${s.id}.json`;
-    link.click();
-    URL.revokeObjectURL(url);
+    saveFile(blob, `${a.name}-${s.id}.json`);
   }
 
   protected async deleteSession(s: SessionInfo): Promise<void> {

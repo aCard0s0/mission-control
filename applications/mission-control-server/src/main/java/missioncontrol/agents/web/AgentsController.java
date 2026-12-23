@@ -131,6 +131,19 @@ public class AgentsController {
     return profiles.activity(hosts.requireConnected(hostId), containerId);
   }
 
+  /**
+   * Every session of every profile in the container, as one NDJSON download — the thing to
+   * take before deleting it. Each line names its profile. Refused over the MCP gateway, whose
+   * body cap would cut it short: see {@code ApiGateway}.
+   */
+  @GetMapping("/{hostId}/{containerId}/sessions/export")
+  public void exportSessions(
+      @PathVariable String hostId, @PathVariable String containerId,
+      jakarta.servlet.http.HttpServletResponse response) throws java.io.IOException {
+    AgentSessionsController.stream(
+        profiles, hosts.requireConnected(hostId), containerId, null, response);
+  }
+
   @GetMapping("/{hostId}/{containerId}/{name}/integrations")
   public List<IntegrationDto> integrations(
       @PathVariable String hostId,

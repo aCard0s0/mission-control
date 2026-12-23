@@ -183,13 +183,30 @@ describe('AgentSetupStore sessions', () => {
 
   it('maps a listing onto the two states the UI shows', async () => {
     const { store } = await loaded({
-      sessions: vi.fn().mockResolvedValue([wire(), wire({ id: 'sess-2', status: 'ended' })]),
+      sessions: vi.fn().mockResolvedValue({
+        sessions: [wire(), wire({ id: 'sess-2', status: 'ended' })],
+        total: 312, archived: 5, limit: 200, offset: 0,
+      }),
     });
 
-    expect(await store.sessions('a-atlas')).toEqual([
-      expect.objectContaining({ id: 'sess-1', status: 'open' }),
-      expect.objectContaining({ id: 'sess-2', status: 'closed' }),
-    ]);
+    // with the counts: 200 rows alone cannot say whether there are 200 sessions or 2000
+    expect(await store.sessions('a-atlas')).toEqual({
+      sessions: [
+        expect.objectContaining({ id: 'sess-1', status: 'open' }),
+        expect.objectContaining({ id: 'sess-2', status: 'closed' }),
+      ],
+      total: 312,
+      archived: 5,
+    });
+  });
+
+  it('asks for the page that starts where the list on screen ends', async () => {
+    const sessions = vi.fn().mockResolvedValue({ sessions: [], total: 312, archived: 0, limit: 200, offset: 200 });
+    const { store } = await loaded({ sessions });
+
+    await store.sessions('a-atlas', 200);
+
+    expect(sessions).toHaveBeenCalledWith(expect.anything(), 200);
   });
 
   it('answers null when a listing fails, which the page shows as nothing loaded', async () => {

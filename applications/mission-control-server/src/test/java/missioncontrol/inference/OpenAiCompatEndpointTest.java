@@ -14,7 +14,7 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
-import missioncontrol.errors.UpstreamUnavailableException;
+import missioncontrol.framework.UpstreamUnavailableException;
 import missioncontrol.inference.InferenceEndpointRepository.EndpointRow;
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -167,7 +167,11 @@ class OpenAiCompatEndpointTest {
     assertEquals("error", added.status());
     assertNull(added.kind(), "nothing answered, so the protocol is unknown — not guessed");
     assertFalse(added.canManageModels());
-    assertTrue(added.detail().contains("no model server answered"), added.detail());
+    // it did answer — with a 404 to both — which is a different thing from being switched off
+    assertTrue(added.detail().contains("not an ollama or OpenAI-compatible server"), added.detail());
+    assertTrue(added.detail().contains("GET /api/version returned HTTP 404; "
+        + "GET /v1/models returned HTTP 404"), added.detail());
+    assertFalse(added.detail().contains("ollama returned"), added.detail());
   }
 
   // ── capability ──────────────────────────────────────────────────────────

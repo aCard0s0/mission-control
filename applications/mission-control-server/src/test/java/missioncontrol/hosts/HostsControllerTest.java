@@ -190,7 +190,7 @@ class HostsControllerTest {
     // every endpoint that is about to talk to a container goes through this, so that a
     // dead daemon is a 503 rather than an obscure exec failure later
     org.junit.jupiter.api.Assertions.assertThrows(
-        missioncontrol.errors.UpstreamUnavailableException.class,
+        missioncontrol.framework.UpstreamUnavailableException.class,
         () -> hosts.requireConnected(HostService.LOCAL_HOST_ID));
   }
 

@@ -13,5 +13,9 @@ public record CredentialEntryDto(
     String value,
     boolean secret,
     boolean set,
-    boolean recoverable) {
+    boolean recoverable,
+    /** What a provider said against this entry the last time Mission Control used it, or null.
+     *  Null is "nothing known", not "verified": only the keys the model-catalog refresh borrows
+     *  (Anthropic, OpenAI) are ever sent anywhere, and the finding is forgotten on restart. */
+    String problem) {
 }

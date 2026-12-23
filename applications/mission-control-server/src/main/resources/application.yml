@@ -157,6 +157,12 @@ logging:
     # the port, the database, the daemon — is in the StartupSummary block instead,
     # and these otherwise bury it under a dozen lines about servlet contexts.
     com.github.dockerjava: WARN
+    # docker-java logs every failed async call at ERROR before handing it to the caller. Every
+    # caller here either rethrows it (logs, exec, one-shot stats — answered as a 404 or a 503)
+    # or logs it itself with the container named (stats streams, terminals), so this line was
+    # only ever a second, context-free copy: "Error during callback" for a container an
+    # operator had just deleted.
+    com.github.dockerjava.api.async.ResultCallbackTemplate: "OFF"
     org.apache.hc: WARN
     org.apache.catalina: WARN
     org.apache.coyote: WARN

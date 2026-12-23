@@ -105,6 +105,22 @@ class HermesContainerFiles {
   }
 
   /**
+   * Runs {@code work} and puts {@code what} in front of an upstream failure it raises.
+   *
+   * <p>Every exec here shares one operation name, so "Hermes command timed out" could be any
+   * of thirty calls. The caller knows which one it is making; {@code what} is that, in words
+   * the caller chooses — a subcommand and a profile, never an argument value.
+   */
+  static <T> T naming(String what, java.util.function.Supplier<T> work) {
+    try {
+      return work.get();
+    } catch (missioncontrol.framework.UpstreamUnavailableException e) {
+      throw new missioncontrol.framework.UpstreamUnavailableException(
+          what + ": " + e.getMessage(), e);
+    }
+  }
+
+  /**
    * check=false callers (e.g. dirExists) interpret the exit code themselves — and an exit
    * code of {@link ContainerExec#EXIT_STATUS_UNAVAILABLE} means the daemon never
    * reported one, so "did the command succeed" has no answer.

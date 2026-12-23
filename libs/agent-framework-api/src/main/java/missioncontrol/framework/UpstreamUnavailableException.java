@@ -1,4 +1,4 @@
-package missioncontrol.errors;
+package missioncontrol.framework;
 
 /**
  * Something Mission Control depends on — a Docker daemon, the MCP registry, an agent

@@ -94,6 +94,32 @@ class ContainerInventoryTest {
   }
 
   @Test
+  void aNameParkedByAnUpgradeStillRunningIsHiddenWithoutCallingItInterrupted() {
+    String parked = "demo-mc-upgrade-0a1b2c3d";
+    stubListing(container("bbbbbbb2222", "/" + parked, "hermes/image:v1"));
+
+    ParkedContainerName.park(parked);
+    try {
+      assertEquals(List.of(), names(subject.listContainers(HOST, false)));
+      assertEquals(0, appender.list.size(), "a healthy upgrade was reported as interrupted");
+    } finally {
+      ParkedContainerName.release(parked);
+    }
+
+    // the same name once nothing is working on it: now it is a leftover, and the report
+    // was not spent while the upgrade ran
+    subject.listContainers(HOST, false);
+    assertEquals(1, appender.list.size());
+    assertEquals(Level.WARN, appender.list.get(0).getLevel());
+  }
+
+  @Test
+  void anImageIdIsShortenedToWhatALogLineHasRoomFor() {
+    assertEquals("0123456789ab", ContainerUpgrader.shortImage("sha256:0123456789abcdef0123"));
+    assertEquals("?", ContainerUpgrader.shortImage(null));
+  }
+
+  @Test
   void onlyContainersOnTheConfiguredHermesRepositoryAreListed() {
     stubListing(
         container("aaaaaaa1111", "/demo", "hermes/image:v1"),

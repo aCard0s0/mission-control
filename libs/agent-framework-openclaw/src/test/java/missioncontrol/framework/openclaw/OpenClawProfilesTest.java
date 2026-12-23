@@ -174,7 +174,7 @@ class OpenClawProfilesTest {
   void whatOpenClawCannotDoIsRefusedRatherThanFaked() {
     ProfileSpec clone = new ProfileSpec("c1", "copy", "anthropic", "m", null, "ops", null, null);
     assertThrows(UnsupportedOperationException.class, () -> profiles.createProfileBare(HOST, clone));
-    assertThrows(UnsupportedOperationException.class, () -> profiles.listSessions(HOST, "c1", "ops"));
+    assertThrows(UnsupportedOperationException.class, () -> profiles.listSessions(HOST, "c1", "ops", 200, 0));
     assertThrows(UnsupportedOperationException.class, () -> profiles.pause(HOST, "c1", "ops", ""));
     assertThrows(UnsupportedOperationException.class,
         () -> profiles.updateConfig(HOST, "c1", "ops", "{}"));

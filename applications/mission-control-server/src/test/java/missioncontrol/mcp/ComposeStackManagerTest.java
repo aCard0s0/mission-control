@@ -10,7 +10,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import missioncontrol.framework.DockerHostRef;
-import missioncontrol.errors.UpstreamUnavailableException;
+import missioncontrol.framework.UpstreamUnavailableException;
 import missioncontrol.hosts.HostService;
 import java.io.IOException;
 import java.nio.file.Files;

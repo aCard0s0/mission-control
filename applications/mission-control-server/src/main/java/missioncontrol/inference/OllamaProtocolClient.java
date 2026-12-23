@@ -4,7 +4,7 @@ import static missioncontrol.errors.ApiErrors.brief;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import missioncontrol.errors.UpstreamUnavailableException;
+import missioncontrol.framework.UpstreamUnavailableException;
 import java.net.URI;
 import java.net.http.HttpRequest;
 import java.net.http.HttpRequest.BodyPublishers;
@@ -55,7 +55,10 @@ public class OllamaProtocolClient extends EndpointClient {
   public String version(String baseUrl) throws Exception {
     HttpResponse<String> response = send(request(baseUrl + "/api/version", PROBE_TIMEOUT));
     if (response.statusCode() != 200) {
-      throw new UpstreamUnavailableException("ollama returned HTTP " + response.statusCode());
+      // names the request, not the protocol: this is the detector, so a failure here means
+      // whatever answered is not known to be ollama at all
+      throw new UpstreamUnavailableException(
+          "GET /api/version returned HTTP " + response.statusCode());
     }
     return objectMapper.readTree(response.body()).path("version").asText(null);
   }

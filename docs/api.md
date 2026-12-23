@@ -1,7 +1,8 @@
 # Mission Control — Backend API
 
 Base: same origin as the dashboard (combined image) or `MC_API_BASE_URL`.
-All responses are JSON. Errors: `{ "error": "<message>" }` with 400 / 404 / 409 / 502 (docker) / 503.
+All responses are JSON. Errors: `{ "error": "<message>" }` with 400 / 404 / 405 / 409 / 502 (docker) / 503.
+A 405 carries an `Allow` header naming the methods the path does take.
 A request the daemon itself rejects (a malformed image reference, an unacceptable body) is a 400, not a
 502 — 502 is reserved for the daemon or its registry failing, including rejected registry credentials.
 
@@ -130,9 +131,11 @@ Hermes' — it was the first — and another framework maps its own nouns onto t
 | `GET  …/{containerId}/auth-providers` | — | which vendors this **container** holds credentials for. Container-scoped, not per profile: credentials live in the data volume, so it answers from the `default` profile and takes no name. Each row carries `providerKey` — the `/api/providers` key that login serves (`nous`, `openai-codex`) — or null for a login the picker cannot point a profile at |
 | `GET  …/{name}/skills/{skillName}/content` | — | `{ name, path, body, files }` — the skill's own markdown, plus the other files in its directory |
 | `PUT  …/{name}/skills/{skillName}/content` | `{ body }` | rewrites that markdown |
-| `GET  …/{name}/sessions` | — | recorded conversations, read from the profile's own SQLite store |
-| `GET  …/{name}/sessions/{sessionId}` | — | that conversation's messages, passed through as raw JSON |
+| `GET  …/{name}/sessions` | — | → `{ sessions, total, archived, limit, offset }` — recorded conversations, newest first, read from the profile's own SQLite store. `?limit=200` (1–500, anything else is a 400) and `?offset=0` page through them. `total` counts the unarchived sessions paging reaches, so `offset + sessions.length < total` means there are older ones; `archived` counts the sessions this listing never returns. **Was a bare array capped at 200** |
+| `GET  …/{name}/sessions/{sessionId}` | — | that conversation's messages, passed through as raw JSON. Active messages only, and at most 4000 — a longer conversation is cut without saying so |
 | `DELETE …/{name}/sessions/{sessionId}` | — | forgets one conversation |
+| `GET  …/{name}/sessions/export` | — | every session of the profile as one `application/x-ndjson` download — archived sessions, inactive messages and every column of both tables, with none of the caps above. Line 1 is `{ type: "export", exportedAt, profiles: { name: count }, sessions }`; then one `{ type: "session", profile, session, messages }` per session (BLOB columns as hex); the last line is `{ type: "end", sessions, complete: true }`. A failure after the first byte cannot change the status, so it is written as a last line `{ type: "error", error, sessions }` instead — **a file with no `end` line is not a complete backup**. A container that cannot be reached at all is an ordinary 503 |
+| `GET  …/{containerId}/sessions/export` | — | the same stream for every profile in the container — what to take before deleting it |
 
 Every agent DTO also carries `gateway`: the profile's own view of itself out of
 `gateway_state.json` — `state`/`desiredState` (which differ while it drains),
@@ -264,7 +267,7 @@ association could propagate to it without a re-push either way.
 
 | Method & path | Body | Notes |
 |---|---|---|
-| `GET /api/credentials` | — | by name, `NOCASE` — this list is a dropdown, so an option that moves when an unrelated row is renamed makes the picker unreadable |
+| `GET /api/credentials` | — | by name, `NOCASE` — this list is a dropdown, so an option that moves when an unrelated row is renamed makes the picker unreadable. A secret entry carries `problem`: what a provider answered the last time Mission Control used that key (`rejected by openai-api (HTTP 401), checked …`), or null. Null means nothing is known, not that the key works — only the keys the model-catalog refresh borrows (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`) are ever sent anywhere, only a 401/403 sets it, and it is held in memory, so it is re-established about a minute after a restart |
 | `POST /api/credentials` | `{ name, description?, entries?: [{ key, value, secret }] }` | `name` is `NOCASE UNIQUE`. Each `key` must match `[A-Z][A-Z0-9_]{1,63}` — the strict `.env` form, not the looser MCP env-key rule, because a `.env` is the only place these land. Max 32 entries. A blank value on a *new* secret is a 400, not a save that stored nothing |
 | `PUT /api/credentials/{id}` | same body | replaces the entry list — an entry left out is one the editor deleted, so there is no `clear` flag. A blank secret keeps and re-seals the stored envelope; one this key can no longer open is preserved, never overwritten. 404 rather than an insert |
 | `DELETE /api/credentials/{id}` | — | idempotent, and reaches nothing |
@@ -353,7 +356,7 @@ and drops the old table. Not to be confused with `/api/providers`, which is the 
 
 | Method & path | Body / params | Notes |
 |---|---|---|
-| `GET /api/inference-endpoints` | — | probe resolves status **and** `kind` (10s cache); `version` is null for `openai` |
+| `GET /api/inference-endpoints` | — | probe resolves status **and** `kind` (10s cache); `version` is null for `openai`. On `error`, `kind` is null and `detail` lists every request the probe made, once each — `GET /api/version returned HTTP 404; GET /v1/models returned HTTP 404` means something else is listening on that port, a single `connection refused` means nothing is |
 | `POST /api/inference-endpoints` | `{ name, url }` | http(s) urls only; duplicates rejected; a server that is down is still registered |
 | `POST /api/inference-endpoints/{id}/check` | — | fresh probe |
 | `DELETE /api/inference-endpoints/{id}` | — | |
@@ -685,7 +688,7 @@ unknown method is `-32601`. There are no resources and no prompts.
 | Tool | Arguments | Returns |
 |---|---|---|
 | `api_reference` | `{ query? }` | the live `METHOD path` routes matching `query`, then this document's sections that do. A query of several words matches what holds all of them, or any of them when nothing holds all. No query: the overview, the section index and every live route |
-| `api_call` | `{ method, path, query?, body? }` | `HTTP <status>` and the response body as text. `isError` is set at status ≥ 400. The body is capped at 100,000 characters and says so when it is cut |
+| `api_call` | `{ method, path, query?, body? }` | `HTTP <status>` and the response body as text. `isError` is set at status ≥ 400. The body is capped at 100,000 characters and says so when it is cut. The two `…/sessions/export` routes are refused: a whole history would be cut at that cap, so an agent pages `…/sessions` with `limit`/`offset` instead and checks its count against `total` |
 
 An agent reads `api_reference`, then calls `api_call` — `{ "method": "POST", "path": "/api/prompts",
 "body": { "title": "t", "body": "b" } }` is exactly `POST /api/prompts` above. The call goes back

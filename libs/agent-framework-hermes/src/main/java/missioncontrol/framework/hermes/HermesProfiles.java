@@ -20,6 +20,7 @@ import missioncontrol.agents.api.SkillDto;
 import missioncontrol.agents.api.SkillFilesDto;
 import missioncontrol.framework.DockerHostRef;
 import missioncontrol.framework.LogLineDto;
+import missioncontrol.agents.api.SessionPageDto;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -482,8 +483,9 @@ public class HermesProfiles implements AgentProfiles {
 
   // ── sessions ───────────────────────────────────────────────────────────────
 
-  public List<SessionDto> listSessions(DockerHostRef host, String containerId, String profileName) {
-    return sessions.list(host, containerId, profileName);
+  public SessionPageDto listSessions(
+      DockerHostRef host, String containerId, String profileName, int limit, int offset) {
+    return sessions.list(host, containerId, profileName, limit, offset);
   }
 
   /** Returns the chat history (messages) for a session as a JSON array string. */
@@ -500,5 +502,27 @@ public class HermesProfiles implements AgentProfiles {
   @Override
   public int onContainerReplaced(String hostId, String oldContainerId, String newContainerId) {
     return mcp.onContainerReplaced(hostId, oldContainerId, newContainerId);
+  }
+
+  /**
+   * How many sessions an export of these profiles will carry, archived ones included — every
+   * profile in the container when {@code profileName} is null. Insertion-ordered, because it
+   * is also the order the export writes them in.
+   */
+  @Override
+  public Map<String, Integer> sessionCounts(
+      DockerHostRef host, String containerId, String profileName) {
+    List<String> names = profileName == null
+        ? inventory.names(host, containerId) : List.of(profileName);
+    Map<String, Integer> counts = new java.util.LinkedHashMap<>();
+    for (String name : names) counts.put(name, sessions.count(host, containerId, name));
+    return counts;
+  }
+
+  /** Streams those sessions as NDJSON — see {@link HermesSessions#export}. */
+  @Override
+  public void exportSessions(DockerHostRef host, String containerId,
+      Map<String, Integer> expected, java.io.OutputStream out) throws java.io.IOException {
+    sessions.export(host, containerId, expected, out);
   }
 }

@@ -1,7 +1,10 @@
 package missioncontrol.errors;
 
+import missioncontrol.framework.UpstreamUnavailableException;
+
 import missioncontrol.framework.ResourceConflictException;
 
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import org.slf4j.Logger;
@@ -12,6 +15,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -85,9 +89,38 @@ public class ApiExceptionHandler {
     return ApiErrors.error(HttpStatus.BAD_REQUEST, detail);
   }
 
+  /**
+   * Without this Spring's own resolver answers, and logs a WARN that names the method and not
+   * the path — eight of those in a day could not be told apart. The path is the request URI
+   * without its query string, which is where a caller's values travel.
+   *
+   * <p>{@code GET} and {@code DELETE /mcp} are debug: an MCP Streamable HTTP client opens a
+   * {@code GET} for a server-sent stream as a matter of course, and this server answering 405
+   * is the documented way of saying it has none.
+   */
+  @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+  public ResponseEntity<Map<String, String>> methodNotAllowed(
+      HttpRequestMethodNotSupportedException e, HttpServletRequest request) {
+    String method = request.getMethod();
+    String path = request.getRequestURI();
+    String[] supported = e.getSupportedMethods();
+    String allowed = supported == null ? "nothing" : String.join(", ", supported);
+    if ("/mcp".equals(path) && ("GET".equals(method) || "DELETE".equals(method))) {
+      log.debug("{} {} is not supported (allowed: {})", method, path, allowed);
+    } else {
+      log.warn("{} {} is not supported (allowed: {})", method, path, allowed);
+    }
+    return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED)
+        .headers(e.getHeaders())
+        .body(Map.of("error", method + " is not supported on " + path));
+  }
+
   @ExceptionHandler(UpstreamUnavailableException.class)
-  public ResponseEntity<Map<String, String>> unavailable(UpstreamUnavailableException e) {
-    log.warn("upstream unavailable: {}", e.getMessage());
+  public ResponseEntity<Map<String, String>> unavailable(
+      UpstreamUnavailableException e, HttpServletRequest request) {
+    // the route beside the reason: "timed out" alone does not say which of thirty calls it was
+    log.warn("upstream unavailable on {} {}: {}",
+        request.getMethod(), request.getRequestURI(), e.getMessage());
     return ApiErrors.error(HttpStatus.SERVICE_UNAVAILABLE, ApiErrors.brief(e.getMessage()));
   }
 

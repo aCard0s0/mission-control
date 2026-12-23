@@ -4,7 +4,7 @@ import missioncontrol.agents.api.AgentProfileDto;
 import missioncontrol.agents.api.ContainerActivityDto;
 import missioncontrol.agents.api.IntegrationDto;
 import missioncontrol.agents.api.McpTestResult;
-import missioncontrol.agents.api.SessionDto;
+import missioncontrol.agents.api.SessionPageDto;
 import missioncontrol.agents.api.SkillContentDto;
 import missioncontrol.agents.api.SkillFilesDto;
 import java.util.List;
@@ -74,7 +74,17 @@ public interface AgentProfiles {
 
   List<LogLineDto> logs(DockerHostRef host, String containerId, String profileName, int tail);
 
-  List<SessionDto> listSessions(DockerHostRef host, String containerId, String profileName);
+  SessionPageDto listSessions(DockerHostRef host, String containerId, String profileName, int limit, int offset);
+
+  /**
+   * How many sessions an export of these profiles will carry — every profile in the container
+   * when {@code profileName} is null. Insertion-ordered: it is the order the export writes in.
+   */
+  Map<String, Integer> sessionCounts(DockerHostRef host, String containerId, String profileName);
+
+  /** Streams the sessions {@link #sessionCounts} counted, as NDJSON. */
+  void exportSessions(DockerHostRef host, String containerId, Map<String, Integer> expected,
+      java.io.OutputStream out) throws java.io.IOException;
 
   String readSessionMessages(DockerHostRef host, String containerId, String profileName, String sessionId);
 

@@ -215,6 +215,9 @@ export interface ApiCredentialEntry {
   secret: boolean;
   set: boolean;
   recoverable: boolean;
+  /** What a provider said against this entry the last time the server used it. Null is
+   *  "nothing known", not "verified" — only Anthropic and OpenAI keys are ever checked. */
+  problem?: string | null;
 }
 
 /** A credential saved once and offered wherever a key is typed. */
@@ -504,6 +507,16 @@ export interface ApiSession {
   startedAt: number;
   messages: number;
   status: 'open' | 'closed' | string;
+}
+
+/** One page of a profile's sessions. `total` counts what paging reaches; `archived` counts
+ *  the sessions the listing never returns (the export route includes them). */
+export interface ApiSessionPage {
+  sessions: ApiSession[] | null;
+  total: number;
+  archived: number;
+  limit: number;
+  offset: number;
 }
 
 /** How a live catalog read authenticates: a typed key, or a saved credential the server

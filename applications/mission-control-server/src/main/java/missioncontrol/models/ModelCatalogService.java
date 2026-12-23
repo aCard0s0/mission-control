@@ -57,6 +57,14 @@ public class ModelCatalogService {
   private final ObjectMapper objectMapper;
   private final HttpClient http = HttpClient.newBuilder().connectTimeout(TIMEOUT).build();
 
+  /** The failure last logged per provider — see {@link #isNews}. */
+  private final java.util.Map<String, String> lastFailure =
+      new java.util.concurrent.ConcurrentHashMap<>();
+
+  private static final java.time.format.DateTimeFormatter CHECKED_AT =
+      java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm 'UTC'")
+          .withZone(java.time.ZoneOffset.UTC);
+
   public ModelCatalogService(
       ModelCatalogProperties props, ModelCatalogRepository repository,
       CredentialService credentials, ObjectMapper objectMapper) {
@@ -96,8 +104,8 @@ public class ModelCatalogService {
       if (refresh(provider, null)) refreshed.add(provider);
     }
     for (String provider : KEYED_CATALOGS) {
-      savedKeyFor(provider).ifPresent(key -> {
-        if (refresh(provider, key)) refreshed.add(provider);
+      savedKeyFor(provider).ifPresent(saved -> {
+        if (refresh(provider, saved.value(), saved.credentialId())) refreshed.add(provider);
       });
     }
     return refreshed;
@@ -106,15 +114,54 @@ public class ModelCatalogService {
   /** A saved credential's key for this provider's variable, or empty when none holds one —
    *  or when the one that does cannot be opened, which is the operator's problem to fix on
    *  the Credentials page, not this job's to report twice a day. */
-  private Optional<String> savedKeyFor(String provider) {
+  private Optional<CredentialService.SavedKey> savedKeyFor(String provider) {
     String envVar = ModelProviderRegistry.envVar(provider);
     if (envVar == null) return Optional.empty();
     try {
-      return credentials.anyValueFor(envVar);
+      return credentials.anySavedKeyFor(envVar);
     } catch (RuntimeException e) {
-      log.warn("model catalog refresh for {} skipped — saved {} unusable: {}", provider, envVar,
-          e.toString());
+      if (isNews(provider, "saved " + envVar + " unusable: " + e)) {
+        log.warn("model catalog refresh for {} skipped — saved {} unusable: {}", provider, envVar,
+            e.toString());
+      }
       return Optional.empty();
+    }
+  }
+
+  /**
+   * Whether this failure differs from the last one reported for the provider. The job runs
+   * twice a day for as long as the process lives; a key that was revoked in March would
+   * otherwise write the same line every twelve hours until someone noticed the log.
+   */
+  private boolean isNews(String provider, String failure) {
+    return !failure.equals(lastFailure.put(provider, failure));
+  }
+
+  /**
+   * Lays a provider's verdict at the saved credential it was asked with, or lifts it.
+   *
+   * <p>Only a 401 or a 403 blames the key. A timeout or a 5xx is the provider's bad day, and
+   * marking a good key as broken because of it would send an operator to replace it.
+   */
+  private void noteCredential(String provider, String credentialId, Exception failure) {
+    String envVar = ModelProviderRegistry.envVar(provider);
+    if (credentialId == null || envVar == null) return;
+    if (failure == null) {
+      credentials.reportProblem(credentialId, envVar, null);
+    } else if (failure instanceof ProviderHttpException http
+        && (http.status == 401 || http.status == 403)) {
+      credentials.reportProblem(credentialId, envVar, "rejected by " + provider + " (HTTP "
+          + http.status + "), checked " + CHECKED_AT.format(java.time.Instant.now()));
+    }
+  }
+
+  /** A provider answering outside 2xx, with the status kept so a 401 can be told from a 503. */
+  static final class ProviderHttpException extends IllegalStateException {
+    final int status;
+
+    ProviderHttpException(int status) {
+      super("provider returned HTTP " + status);
+      this.status = status;
     }
   }
 
@@ -124,23 +171,37 @@ public class ModelCatalogService {
   }
 
   private boolean refresh(String provider, String apiKey) {
+    return refresh(provider, apiKey, null);
+  }
+
+  /** {@code credentialId} is the saved credential {@code apiKey} came from, or null. */
+  private boolean refresh(String provider, String apiKey, String credentialId) {
     String normalized = normalize(provider);
     try {
       List<String> models = fetch(normalized, apiKey);
+      noteCredential(normalized, credentialId, null);   // it authenticated, whatever came back
       if (!store(normalized, models)) {
         // 200-with-nothing is far more likely a changed response shape than a vendor
         // with no models, and storing it would empty the picker on the strength of a guess
-        log.warn("model catalog refresh for {} returned no models — keeping the previous list",
-            normalized);
+        if (isNews(normalized, "returned no models")) {
+          log.warn("model catalog refresh for {} returned no models — keeping the previous list",
+              normalized);
+        }
         return false;
       }
-      log.info("model catalog refreshed for {}: {} models", normalized, models.size());
+      boolean recovered = lastFailure.remove(normalized) != null;
+      log.info("model catalog refreshed for {}: {} models{}", normalized, models.size(),
+          recovered ? " (recovered)" : "");
       return true;
     } catch (Exception e) {
       if (e instanceof InterruptedException) Thread.currentThread().interrupt();
+      noteCredential(normalized, credentialId, e);
       // the stored list stays exactly as it was; a provider that is down for a day
       // costs the picker nothing
-      log.warn("model catalog refresh for {} failed: {}", normalized, e.toString());
+      if (isNews(normalized, e.getMessage() == null ? e.toString() : e.getMessage())) {
+        log.warn("model catalog refresh for {} failed: {}{}", normalized, e.getMessage(),
+            credentialId == null ? "" : " — using saved credential " + credentialId);
+      }
       return false;
     }
   }
@@ -160,16 +221,23 @@ public class ModelCatalogService {
    * one read a key makes possible now serves every later picker, the same way the job's does.
    */
   public ModelCatalogDto live(String provider, String apiKey) {
+    return live(provider, apiKey, null);
+  }
+
+  /** As {@link #live(String, String)}, for a key that came from the saved credential named. */
+  public ModelCatalogDto live(String provider, String apiKey, String credentialId) {
     String normalized = normalize(provider);
     // resolve the fallback defensively: a provider the registry lists but has no
     // curated CSV for (gemini, xai, …) must yield an empty live list, not a 404
     List<String> configured = configuredModelsOrEmpty(normalized);
     try {
       List<String> models = fetch(normalized, apiKey);
+      noteCredential(normalized, credentialId, null);
       store(normalized, models);
       return new ModelCatalogDto(normalized, models, "live");
     } catch (Exception e) {
       if (e instanceof InterruptedException) Thread.currentThread().interrupt();
+      noteCredential(normalized, credentialId, e);
       log.warn("live model fetch for {} failed: {}", normalized, e.toString());
       return new ModelCatalogDto(normalized, configured, "config");
     }
@@ -262,7 +330,7 @@ public class ModelCatalogService {
   String send(HttpRequest request) throws Exception {
     HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
     if (response.statusCode() / 100 != 2) {
-      throw new IllegalStateException("provider returned HTTP " + response.statusCode());
+      throw new ProviderHttpException(response.statusCode());
     }
     return response.body();
   }

@@ -18,7 +18,7 @@ import missioncontrol.docker.ContainerDto;
 import missioncontrol.docker.DockerGateway;
 import missioncontrol.framework.DockerHostRef;
 import missioncontrol.docker.RegistryTagService;
-import missioncontrol.errors.UpstreamUnavailableException;
+import missioncontrol.framework.UpstreamUnavailableException;
 import missioncontrol.hosts.HostService;
 import missioncontrol.mcp.McpServerRepository.ServerRow;
 import missioncontrol.secrets.SecretCipher;

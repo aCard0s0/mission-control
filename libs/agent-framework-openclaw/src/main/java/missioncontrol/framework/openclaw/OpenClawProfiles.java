@@ -11,7 +11,7 @@ import missioncontrol.agents.api.ContainerActivityDto;
 import missioncontrol.agents.api.GatewayDto;
 import missioncontrol.agents.api.IntegrationDto;
 import missioncontrol.agents.api.McpTestResult;
-import missioncontrol.agents.api.SessionDto;
+import missioncontrol.agents.api.SessionPageDto;
 import missioncontrol.agents.api.SkillContentDto;
 import missioncontrol.agents.api.SkillDto;
 import missioncontrol.agents.api.SkillFilesDto;
@@ -632,7 +632,19 @@ class OpenClawProfiles implements AgentProfiles {
   }
 
   @Override
-  public List<SessionDto> listSessions(DockerHostRef host, String containerId, String profileName) {
+  public SessionPageDto listSessions(
+      DockerHostRef host, String containerId, String profileName, int limit, int offset) {
+    throw noSessions();
+  }
+
+  @Override
+  public Map<String, Integer> sessionCounts(DockerHostRef host, String containerId, String profileName) {
+    throw noSessions();
+  }
+
+  @Override
+  public void exportSessions(DockerHostRef host, String containerId, Map<String, Integer> expected,
+      java.io.OutputStream out) {
     throw noSessions();
   }
 

@@ -67,6 +67,7 @@ const storeStub = (containers: HermesContainer[], catalogs: Record<string, Image
       deploy: vi.fn().mockResolvedValue('c-new'),
       update: vi.fn().mockResolvedValue('c-updated'),
       remove: vi.fn().mockResolvedValue(true),
+      downloadSessions: vi.fn(),
     },
     terminal: { open: vi.fn() },
     templates: { templates: signal<ProfileTemplate[]>([]) },
@@ -898,6 +899,10 @@ describe('ContainersPage removal', () => {
       typed: 'hermes-prod', action: 'delete permanently' }));
     expect(confirmed.mock.calls[0][0].message).toContain('1 profile(s) inside it');
     expect(store.lifecycle.remove).toHaveBeenCalledWith('hermes-prod');
+
+    // the dialog offers to save what the delete takes, without answering the question
+    confirmed.mock.calls[0][0].extra?.run();
+    expect(store.lifecycle.downloadSessions).toHaveBeenCalledWith('hermes-prod');
   });
 
   it('deletes nothing when the operator backs out', async () => {

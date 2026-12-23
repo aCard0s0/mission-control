@@ -1,7 +1,7 @@
 package missioncontrol.mcp;
 
 import missioncontrol.framework.DockerHostRef;
-import missioncontrol.errors.UpstreamUnavailableException;
+import missioncontrol.framework.UpstreamUnavailableException;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;

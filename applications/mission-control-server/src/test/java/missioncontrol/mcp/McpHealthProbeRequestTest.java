@@ -20,7 +20,7 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import missioncontrol.docker.DockerGateway;
 import missioncontrol.framework.DockerHostRef;
-import missioncontrol.errors.UpstreamUnavailableException;
+import missioncontrol.framework.UpstreamUnavailableException;
 import missioncontrol.hosts.HostService;
 import missioncontrol.mcp.McpServerRepository.ServerRow;
 import java.io.IOException;

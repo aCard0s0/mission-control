@@ -11,7 +11,7 @@ import com.github.dockerjava.api.command.ExecCreateCmdResponse;
 import com.github.dockerjava.api.exception.ConflictException;
 import com.github.dockerjava.api.model.Frame;
 import com.github.dockerjava.api.model.StreamType;
-import missioncontrol.errors.UpstreamUnavailableException;
+import missioncontrol.framework.UpstreamUnavailableException;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
@@ -125,7 +125,7 @@ public class DockerExecService implements ContainerExec {
           .awaitCompletion(Math.max(1, timeout.toMillis()), TimeUnit.MILLISECONDS);
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
-      throw new UpstreamUnavailableException(operation + " interrupted", e);
+      throw new UpstreamUnavailableException(operation + " interrupted" + where(host, containerId), e);
     } catch (RuntimeException e) {
       if (sensitive) throw new UpstreamUnavailableException(operation + " failed", e);
       // awaitCompletion rethrows whatever broke the stream (via throwFirstError), wrapping a
@@ -133,7 +133,8 @@ public class DockerExecService implements ContainerExec {
       // that reaches the advice's catch-all as a 500 — reporting the daemon going away as a
       // Mission Control defect, complete with a stack trace at ERROR.
       if (isTransportFailure(e)) {
-        throw new UpstreamUnavailableException(operation + " lost its connection to the daemon", e);
+        throw new UpstreamUnavailableException(
+            operation + " lost its connection to the daemon" + where(host, containerId), e);
       }
       throw e;
     } finally {
@@ -141,7 +142,10 @@ public class DockerExecService implements ContainerExec {
         callback.close();
       } catch (Exception ignored) { }
     }
-    if (!finished) throw new UpstreamUnavailableException(operation + " timed out");
+    if (!finished) {
+      throw new UpstreamUnavailableException(operation + " timed out after "
+          + Math.max(1, timeout.toSeconds()) + "s" + where(host, containerId));
+    }
 
     Integer inspected;
     try {
@@ -165,6 +169,15 @@ public class DockerExecService implements ContainerExec {
       throw commandFailure(operation, exitCode, sensitive, out, err);
     }
     return new ExecResult(exitCode, out, err);
+  }
+
+  /**
+   * Which container and host, for a failure that would otherwise name neither. Never the
+   * argv: a command line carries values — a key being set, a prompt — and this text reaches
+   * the log and the response body.
+   */
+  private static String where(DockerHostRef host, String containerId) {
+    return " in " + ContainerIds.shortId(containerId) + " on " + host.id();
   }
 
   /**

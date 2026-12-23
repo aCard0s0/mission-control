@@ -386,13 +386,14 @@ class HermesProfilesDelegationTest {
   void integrationsLogsAndSessionsAreReadFromTheirOwnCollaborators() {
     when(gatewayLogs.read(HOST, CONTAINER, PROFILE, 50))
         .thenReturn(List.of(new LogLineDto(1L, "info", PROFILE, "started")));
-    when(sessions.list(HOST, CONTAINER, PROFILE))
-        .thenReturn(List.of(new SessionDto("s-1", "first", "cli", 1L, 2, "done")));
+    when(sessions.list(HOST, CONTAINER, PROFILE, 200, 0))
+        .thenReturn(new missioncontrol.agents.api.SessionPageDto(
+            List.of(new SessionDto("s-1", "first", "cli", 1L, 2, "done")), 1, 0, 200, 0));
     when(sessions.readMessages(HOST, CONTAINER, PROFILE, "s-1")).thenReturn("[]");
 
     assertTrue(profiles.integrations(HOST, CONTAINER, PROFILE).isEmpty());
     assertEquals("started", profiles.logs(HOST, CONTAINER, PROFILE, 50).getFirst().msg());
-    assertEquals("s-1", profiles.listSessions(HOST, CONTAINER, PROFILE).getFirst().id());
+    assertEquals("s-1", profiles.listSessions(HOST, CONTAINER, PROFILE, 200, 0).sessions().getFirst().id());
     assertEquals("[]", profiles.readSessionMessages(HOST, CONTAINER, PROFILE, "s-1"));
 
     profiles.deleteSession(HOST, CONTAINER, PROFILE, "s-1");

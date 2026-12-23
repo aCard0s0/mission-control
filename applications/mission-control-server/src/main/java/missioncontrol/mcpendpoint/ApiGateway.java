@@ -68,6 +68,14 @@ public class ApiGateway {
   private static final List<Pattern> SECRET_ROUTES = List.of(
       Pattern.compile("^/api/.*/webhooks/[^/]+/secret/?$", Pattern.DOTALL));
 
+  /**
+   * A session export: a whole history as one download. Refused here because of
+   * {@link #MAX_BODY_CHARS} — it would arrive cut at 100 KB, and a backup that is short without
+   * the reader being able to see by how much is the failure that route exists to prevent.
+   */
+  private static final Pattern SESSION_EXPORT =
+      Pattern.compile("^/api/agents/.*/sessions/export/?$", Pattern.DOTALL);
+
   private final McpMode mode;
   private final IntSupplier port;
   private final Semaphore inFlight = new Semaphore(MAX_CONCURRENT);
@@ -123,6 +131,12 @@ public class ApiGateway {
     if (SECRET_ROUTES.stream().anyMatch(secret -> secret.matcher(path).matches())) {
       return Result.error("this route returns a secret and is not available over MCP; "
           + "read it in the dashboard instead");
+    }
+
+    if (SESSION_EXPORT.matcher(path).matches()) {
+      return Result.error("a session export is one download of a whole history and would be "
+          + "cut short here; page GET …/sessions with limit and offset and read each session "
+          + "with GET …/sessions/{sessionId} instead, or fetch the export outside MCP");
     }
 
     String query;

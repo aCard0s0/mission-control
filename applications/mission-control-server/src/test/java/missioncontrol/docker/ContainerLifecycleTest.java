@@ -22,7 +22,7 @@ import com.github.dockerjava.api.command.StopContainerCmd;
 import com.github.dockerjava.api.exception.NotFoundException;
 import com.github.dockerjava.api.model.ContainerConfig;
 import missioncontrol.framework.ResourceConflictException;
-import missioncontrol.errors.UpstreamUnavailableException;
+import missioncontrol.framework.UpstreamUnavailableException;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;

@@ -2,7 +2,7 @@ package missioncontrol.inference;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import missioncontrol.errors.UpstreamUnavailableException;
+import missioncontrol.framework.UpstreamUnavailableException;
 import java.net.http.HttpResponse;
 import java.util.ArrayList;
 import java.util.List;
@@ -45,7 +45,8 @@ public class OpenAiCompatClient extends EndpointClient {
   public String version(String baseUrl) throws Exception {
     HttpResponse<String> response = send(request(baseUrl + "/v1/models", PROBE_TIMEOUT));
     if (response.statusCode() != 200) {
-      throw new UpstreamUnavailableException("openai returned HTTP " + response.statusCode());
+      throw new UpstreamUnavailableException(
+          "GET /v1/models returned HTTP " + response.statusCode());
     }
     return null;
   }
