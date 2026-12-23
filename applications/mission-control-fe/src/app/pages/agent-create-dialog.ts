@@ -6,6 +6,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivityStore } from '../core/store/activity-store';
 import { AgentSetupStore } from '../core/store/agent-setup-store';
 import { CredentialStore } from '../core/store/credential-store';
+import { FrameworkStore } from '../core/store/framework-store';
 import { AgentStore } from '../core/store/agent-store';
 import { InferenceEndpointStore } from '../core/store/inference-endpoint-store';
 import { ProviderStore } from '../core/store/provider-store';
@@ -54,6 +55,11 @@ export class AgentCreateDialog {
   private readonly setup = inject(AgentSetupStore);
   private readonly credentials = inject(CredentialStore);
   private readonly activity = inject(ActivityStore);
+  private readonly frameworks = inject(FrameworkStore);
+
+  /** Copying another profile is something only some frameworks can do. */
+  protected readonly canClone = computed(() =>
+    this.frameworks.supports(this.container().framework, 'CLONE'));
 
   protected readonly busy = signal(false);
 

@@ -64,7 +64,15 @@ mc:
   # holds the Docker socket. ./mc generates one and `./mc token` prints it.
   auth-token: ${MC_AUTH_TOKEN:}
   docker-socket: ${MC_DOCKER_SOCKET:unix:///var/run/docker.sock}
-  hermes-image: ${MC_HERMES_IMAGE:nousresearch/hermes-agent}
+  # Image repository per agent framework. The keys are framework ids, each contributed by a
+  # library on the classpath (libs/agent-framework-*); a framework with no entry here deploys
+  # from its library's own default.
+  images:
+    hermes: ${MC_HERMES_IMAGE:nousresearch/hermes-agent}
+    openclaw: ${MC_OPENCLAW_IMAGE:openclaw/openclaw}
+  # What a deploy that names no framework gets, and what an unlabelled container that matches
+  # no image above is taken to be — every container deployed before frameworks were a choice.
+  default-framework: ${MC_DEFAULT_FRAMEWORK:hermes}
   container-filter: ${MC_CONTAINER_FILTER:hermes}
   # Look up published image tags on Docker Hub so the dashboard can report a
   # version that has not been pulled yet. Turn off for air-gapped installs —
@@ -144,7 +152,7 @@ logging:
     root: INFO
     # the one knob worth exposing: MC_LOG_LEVEL=DEBUG turns on this application's
     # per-operation detail without also turning on the libraries' own
-    io.hermes.missioncontrol: ${MC_LOG_LEVEL:INFO}
+    missioncontrol: ${MC_LOG_LEVEL:INFO}
     # Third-party boot chatter. Everything it reports that an operator needs —
     # the port, the database, the daemon — is in the StartupSummary block instead,
     # and these otherwise bury it under a dozen lines about servlet contexts.

@@ -2,7 +2,7 @@
 # Captures the hermes CLI output that Mission Control's parsers depend on, into a
 # version-named fixture directory the backend tests read.
 #
-# Why: every parser in io.hermes.missioncontrol.agents was written against output we typed by
+# Why: every parser in missioncontrol.agents was written against output we typed by
 # hand. A hermes release can change the status layout, the gateway log format or the skill
 # frontmatter and every one of those tests stays green while the dashboard quietly reports an
 # agent as unconfigured. These fixtures make that drift a reviewable diff instead.
@@ -52,7 +52,7 @@ if [ -z "$version" ]; then
 fi
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
-out="$root/applications/mission-control-server/src/test/resources/fixtures/hermes-$version"
+out="$root/libs/agent-framework-hermes/src/test/resources/fixtures/hermes-$version"
 mkdir -p "$out"
 
 printf '%s\n' "$version_line" > "$out/version.txt"

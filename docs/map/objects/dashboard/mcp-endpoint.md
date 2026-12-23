@@ -4,7 +4,7 @@ cluster: dashboard
 universe: live
 status: verified
 verified: claude/mcp-server-subagent-orchestration-7fc7f3 @ a890433 · 2026-12-21
-entity: applications/mission-control-server/src/main/java/io/hermes/missioncontrol/mcpendpoint/McpEndpointController.java
+entity: applications/mission-control-server/src/main/java/missioncontrol/mcpendpoint/McpEndpointController.java
 ---
 
 # MCP endpoint
@@ -26,8 +26,8 @@ responses, no SSE, no session id.
 ## Shape
 
 - `McpEndpointController` — `POST /mcp`, JSON-RPC parsing and the five methods
-  (`mcpendpoint/McpEndpointController.java:113`); the session playbook a client is handed is
-  `INSTRUCTIONS` (`mcpendpoint/McpEndpointController.java:52`)
+  (`mcpendpoint/McpEndpointController.java:115`); the session playbook a client is handed is
+  `INSTRUCTIONS` (`mcpendpoint/McpEndpointController.java:54`)
 - `ApiGateway` — `api_call`: the path guard (`mcpendpoint/ApiGateway.java:235`), read mode
   (`mcpendpoint/ApiGateway.java:126`), the secret-route deny (`mcpendpoint/ApiGateway.java:68`),
   the body cap (`mcpendpoint/ApiGateway.java:43`) and the in-flight cap
@@ -65,6 +65,6 @@ responses, no SSE, no session id.
 
 ## See
 
-- Source: `applications/mission-control-server/src/main/java/io/hermes/missioncontrol/mcpendpoint/`
+- Source: `applications/mission-control-server/src/main/java/missioncontrol/mcpendpoint/`
 - Contract: [../../../api.md](../../../api.md)
 - Why and security: [../../../architecture.md](../../../architecture.md)

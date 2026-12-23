@@ -12,9 +12,9 @@ import { ContainersPage, normalizeSeedProfiles } from './containers';
 import {
   TestFixture, button, buttonWith, choose, el, field, fill, press, settle, stubConfirm, text, type,
 } from '../testing/dom';
-import { container, dockerHost, template as buildTemplate } from '../testing/models';
+import { FRAMEWORKS, container, dockerHost, template as buildTemplate } from '../testing/models';
 import { ApiContainerActivity } from '../core/hermes-api';
-import { provideStores } from '../testing/store';
+import { knowFrameworks, provideStores } from '../testing/store';
 
 describe('normalizeSeedProfiles', () => {
   it('normalizes, deduplicates, and omits the implicit default profile', () => {
@@ -310,7 +310,7 @@ describe('ContainersPage deploy', () => {
 
     await openDeploy(fixture);
 
-    expect(store.images.tags).toHaveBeenCalledWith('dh-local');
+    expect(store.images.tags).toHaveBeenCalledWith('dh-local', '');
     const hosts = field(fixture, 'docker host').querySelectorAll('option');
     expect(Array.from(hosts).map(o => o.textContent?.trim()))
       .toEqual(['localhost — unix:///var/run/docker.sock']);
@@ -357,7 +357,7 @@ describe('ContainersPage deploy', () => {
     await settle(fixture);
 
     expect(store.lifecycle.deploy).toHaveBeenCalledWith(
-      'hermes-staging', 'latest', ['ops', 'research-team'], 'dh-local', HERMES_BASELINE, NO_HOST_ACCESS, null);
+      'hermes-staging', 'latest', ['ops', 'research-team'], 'dh-local', HERMES_BASELINE, NO_HOST_ACCESS, null, '');
     expect(store.containers.select).toHaveBeenCalledWith('c-new');
     expect(el(fixture).querySelector('.modal')).toBeNull();
   });
@@ -380,7 +380,7 @@ describe('ContainersPage deploy', () => {
     await settle(fixture);
 
     expect(store.lifecycle.deploy).toHaveBeenCalledWith(
-      'hermes-staging', 'latest', [], 'dh-local', HERMES_BASELINE, NO_HOST_ACCESS, 'pt-coach');
+      'hermes-staging', 'latest', [], 'dh-local', HERMES_BASELINE, NO_HOST_ACCESS, 'pt-coach', '');
   });
 
   it('forgets the last blueprint when the modal is opened again', async () => {
@@ -532,7 +532,7 @@ describe('ContainersPage deploy', () => {
 
 describe('ContainersPage image update', () => {
   const catalog = (tags: TagSpec[]): Record<string, ImageCatalog> => ({
-    'dh-local': {
+    'dh-local/hermes': {
       repository: HERMES,
       tags: tags.map(t => typeof t === 'string'
         ? { tag: t, pulled: true, digest: null }
@@ -840,6 +840,22 @@ describe('ContainersPage stop', () => {
     expect(store.lifecycle.setStatus).not.toHaveBeenCalled();
   });
 
+  it('offers no pause where the container\u2019s framework has none', async () => {
+    const { store } = withActivity(
+      { activeAgents: 1, busyProfiles: ['main'] },
+      [container('claw-prod', { framework: 'openclaw' })]);
+    const { fixture } = render(store);
+    knowFrameworks(FRAMEWORKS);
+
+    press(fixture, 'stop', '.card');
+    await settle(fixture);
+
+    // the warning stands — turns are in flight — but the way out that would answer 501 is gone
+    expect(text(fixture)).toContain('turn(s) in flight');
+    expect(text(fixture)).not.toContain('pause instead');
+    expect(button(fixture, 'stop anyway')).toBeTruthy();
+  });
+
   it('asks before stopping when the gateway wrote no state at all', async () => {
     // an unreadable profile is not a quiet yes — nothing-running is unproven either way
     const { store } = withActivity({ unreadable: ['atlas'] });
@@ -958,7 +974,7 @@ describe('ContainersPage deploy resources', () => {
           { key: 'HERMES_DASHBOARD_BASIC_AUTH_PASSWORD', value: expect.stringMatching(/^[0-9a-f]{32}$/) },
         ]),
         mounts: [],
-      }), null);
+      }), null, '');
   });
 
   it('a half-filled row is dropped rather than sent', async () => {
@@ -973,7 +989,7 @@ describe('ContainersPage deploy resources', () => {
     await settle(fixture);
 
     expect(store.lifecycle.deploy).toHaveBeenCalledWith(
-      'hermes-staging', 'latest', [], 'dh-local', HERMES_BASELINE, NO_HOST_ACCESS, null);
+      'hermes-staging', 'latest', [], 'dh-local', HERMES_BASELINE, NO_HOST_ACCESS, null, '');
   });
 
   it('deploys the raised ceiling rather than the baseline', async () => {
@@ -988,7 +1004,7 @@ describe('ContainersPage deploy resources', () => {
     await settle(fixture);
 
     expect(store.lifecycle.deploy).toHaveBeenCalledWith(
-      'hermes-staging', 'latest', [], 'dh-local', { memoryMb: 8192, cpus: 4 }, NO_HOST_ACCESS, null);
+      'hermes-staging', 'latest', [], 'dh-local', { memoryMb: 8192, cpus: 4 }, NO_HOST_ACCESS, null, '');
   });
 
   it('warns at the floor that browser automation will not fit', async () => {
@@ -1021,5 +1037,154 @@ describe('ContainersPage deploy resources', () => {
     await openDeploy(fixture);
 
     expect(resourceChip(fixture, '2 GB').classList.contains('on')).toBe(true);
+  });
+});
+
+describe('ContainersPage with a second framework', () => {
+  const OPENCLAW = 'openclaw/openclaw';
+
+  /** Each framework's image answers with its own tags. */
+  const tagsByFramework = (_hostId: string, framework: string) => Promise.resolve(
+    framework === 'openclaw'
+      ? { repository: OPENCLAW, tags: ['2.1.0', '2.0.0'] }
+      : { repository: HERMES, tags: ['latest', 'v2026.8.3'] });
+
+  const renderWithBoth = (store: ReturnType<typeof storeStub>) => {
+    const rendered = render(store);
+    knowFrameworks(FRAMEWORKS);
+    rendered.fixture.detectChanges();
+    return rendered;
+  };
+
+  const versions = (fixture: TestFixture): string[] =>
+    Array.from(field(fixture, 'image version').querySelectorAll('option'))
+      .map(o => (o.textContent ?? '').trim());
+
+  beforeEach(() => vi.useFakeTimers());
+
+  afterEach(() => {
+    vi.clearAllTimers();
+    vi.useRealTimers();
+  });
+
+  it('asks nothing about frameworks while there is only one', async () => {
+    const { fixture } = render(storeStub([container('hermes-prod')]));
+    knowFrameworks([FRAMEWORKS[0]]);
+    await openDeploy(fixture);
+
+    expect(el(fixture).querySelector('#ctr-framework')).toBeNull();
+    expect(text(fixture)).toContain('DEPLOY HERMES CONTAINER');
+    expect(el(fixture).querySelector('.card .panel-h .chip')).toBeNull();
+  });
+
+  it('opens on the default framework and reads its tags', async () => {
+    const { fixture, store } = renderWithBoth(storeStub([]));
+    store.images.tags.mockImplementation(tagsByFramework);
+
+    await openDeploy(fixture);
+
+    expect(field(fixture, 'agent framework').querySelector<HTMLSelectElement>('select')!.value)
+      .toBe('hermes');
+    expect(store.images.tags).toHaveBeenCalledWith('dh-local', 'hermes');
+    expect(versions(fixture)).toEqual(['latest', 'v2026.8.3']);
+  });
+
+  it('reloads the version list for the framework that was picked', async () => {
+    const { fixture, store } = renderWithBoth(storeStub([]));
+    store.images.tags.mockImplementation(tagsByFramework);
+    await openDeploy(fixture);
+
+    await choose(fixture, 'agent framework', 'openclaw');
+
+    expect(store.images.tags).toHaveBeenLastCalledWith('dh-local', 'openclaw');
+    // not Hermes' `latest` carried over: that tag names a different image entirely
+    expect(versions(fixture)).toEqual(['2.1.0', '2.0.0']);
+    expect(field(fixture, 'image version').querySelector<HTMLSelectElement>('select')!.value)
+      .toBe('2.1.0');
+    expect(text(fixture)).toContain('DEPLOY OPENCLAW CONTAINER');
+  });
+
+  it('sends the picked framework with the deploy', async () => {
+    const { fixture, store } = renderWithBoth(storeStub([]));
+    store.images.tags.mockImplementation(tagsByFramework);
+    await openDeploy(fixture);
+    await choose(fixture, 'agent framework', 'openclaw');
+    await fill(fixture, 'container name', 'claw-staging');
+
+    press(fixture, 'deploy');
+    await settle(fixture);
+
+    expect(store.lifecycle.deploy).toHaveBeenCalledWith(
+      'claw-staging', '2.1.0', [], 'dh-local', HERMES_BASELINE, NO_HOST_ACCESS, null, 'openclaw');
+  });
+
+  it('drops the tags of a framework the operator has already switched away from', async () => {
+    const store = storeStub([]);
+    let landClaw!: (value: unknown) => void;
+    store.images.tags.mockImplementation((_hostId: string, framework: string) => framework === 'openclaw'
+      ? new Promise(resolve => { landClaw = resolve; })
+      : Promise.resolve({ repository: HERMES, tags: ['latest'] }));
+    const { fixture } = renderWithBoth(store);
+    await openDeploy(fixture);
+
+    await choose(fixture, 'agent framework', 'openclaw');
+    await choose(fixture, 'agent framework', 'hermes');
+    landClaw({ repository: OPENCLAW, tags: ['2.1.0'] });
+    await settle(fixture);
+
+    expect(versions(fixture)).toEqual(['latest']);
+  });
+
+  it('says which framework each container runs', () => {
+    const { fixture } = renderWithBoth(storeStub([
+      container('hermes-prod'), container('claw-prod', { framework: 'openclaw', image: OPENCLAW }),
+    ]));
+
+    const chips = Array.from(el(fixture).querySelectorAll('.card .panel-h .chip'))
+      .map(c => (c.textContent ?? '').trim());
+    expect(chips).toEqual(['Hermes', 'OpenClaw']);
+  });
+
+  it('judges a container against its own framework\u2019s catalog, not its host\u2019s', () => {
+    // both on one host, both on a tag older than the newest Hermes release — and only the
+    // Hermes catalog has been read. The OpenClaw container must not be offered a Hermes tag.
+    const hermesOnly: Record<string, ImageCatalog> = {
+      'dh-local/hermes': {
+        repository: HERMES, registryStatus: 'ok', fetchedAt: 0,
+        tags: [{ tag: 'v2026.8.3', pulled: true, digest: null }],
+      },
+    };
+    const { fixture } = renderWithBoth(storeStub([
+      container('hermes-prod'),
+      container('claw-prod', { framework: 'openclaw', image: OPENCLAW }),
+    ], hermesOnly));
+
+    const cards = Array.from(el(fixture).querySelectorAll<HTMLElement>('.card'));
+    const updates = cards.map(card => Array.from(card.querySelectorAll('button'))
+      .some(b => (b.textContent ?? '').includes('update v2026.8.3')));
+    expect(updates).toEqual([true, false]);
+  });
+
+  it('offers an update from the container\u2019s own framework once that catalog is read', () => {
+    const both: Record<string, ImageCatalog> = {
+      'dh-local/hermes': {
+        repository: HERMES, registryStatus: 'ok', fetchedAt: 0,
+        tags: [{ tag: 'v2026.7.20', pulled: true, digest: null }],
+      },
+      'dh-local/openclaw': {
+        repository: OPENCLAW, registryStatus: 'ok', fetchedAt: 0,
+        tags: [{ tag: 'v2026.9.1', pulled: true, digest: null }],
+      },
+    };
+    const { fixture } = renderWithBoth(storeStub([
+      container('claw-prod', { framework: 'openclaw', image: OPENCLAW }),
+    ], both));
+
+    buttonWith(fixture, 'update', '.card').click();
+    fixture.detectChanges();
+
+    const targets = Array.from(el(fixture).querySelectorAll('.modal option'))
+      .map(o => (o.textContent ?? '').trim());
+    expect(targets.some(t => t.startsWith('v2026.9.1'))).toBe(true);
   });
 });

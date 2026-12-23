@@ -4,7 +4,7 @@ cluster: docker
 universe: live
 status: verified
 verified: main @ 976a9c9 · 2026-08-28
-entity: applications/mission-control-server/src/main/java/io/hermes/missioncontrol/hosts/
+entity: applications/mission-control-server/src/main/java/missioncontrol/hosts/
 ---
 
 # Docker host
@@ -17,7 +17,7 @@ Code names `DockerHostDto` (wire) / `DockerHostRef` (id + url, passed around int
 
 `DockerHostRef(id, url)` exists so the rest of the backend never resolves a host itself —
 the edge resolves it once and both halves travel in one value: the endpoint to reach the daemon
-and the id the dashboard's own rows are keyed by (`docker/ContainerUpdateService.java:37`). That
+and the id the dashboard's own rows are keyed by (`docker/ContainerUpdateService.java:39`). That
 is why packages like `docker/` do not depend on `hosts/`.
 
 The **local row always exists**, seeded from `MC_DOCKER_SOCKET` at startup
@@ -65,4 +65,4 @@ socket is root-equivalent on the host. See the security notes in
 
 ## See
 
-- Source: `applications/mission-control-server/src/main/java/io/hermes/missioncontrol/hosts/`
+- Source: `applications/mission-control-server/src/main/java/missioncontrol/hosts/`

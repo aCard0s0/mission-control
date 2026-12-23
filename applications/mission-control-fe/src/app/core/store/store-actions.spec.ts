@@ -260,15 +260,15 @@ describe('store actions: container updates', () => {
       containers: { list: vi.fn().mockResolvedValue([CONTAINER]), imageTags },
     });
 
-    await store.images.refresh('dh-local');
-    await store.images.refresh('dh-local');
+    await store.images.refresh('dh-local', 'hermes');
+    await store.images.refresh('dh-local', 'hermes');
     expect(imageTags).toHaveBeenCalledTimes(1);
-    expect(store.images.catalog()['dh-local'].tags).toEqual([
+    expect(store.images.catalog()['dh-local/hermes'].tags).toEqual([
       { tag: 'v2026.8.3', pulled: false, digest: null },
       { tag: 'v2026.7.20', pulled: true, digest: null },
     ]);
 
-    await store.images.refresh('dh-local', true);
+    await store.images.refresh('dh-local', 'hermes', true);
     expect(imageTags).toHaveBeenCalledTimes(2);
   });
 
@@ -282,8 +282,8 @@ describe('store actions: container updates', () => {
       },
     });
 
-    await store.images.refresh('dh-local');
-    expect(store.images.catalog()['dh-local'].tags)
+    await store.images.refresh('dh-local', 'hermes');
+    expect(store.images.catalog()['dh-local/hermes'].tags)
       .toEqual([{ tag: 'v2026.7.20', pulled: true, digest: null }]);
   });
 });

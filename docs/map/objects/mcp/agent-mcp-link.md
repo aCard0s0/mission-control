@@ -4,7 +4,7 @@ cluster: mcp
 universe: live
 status: verified
 verified: main @ 976a9c9 · 2026-08-28
-entity: applications/mission-control-server/src/main/java/io/hermes/missioncontrol/mcp/AgentMcpLink.java
+entity: applications/mission-control-server/src/main/java/missioncontrol/mcp/AgentMcpLink.java
 ---
 
 # MCP agent link
@@ -26,9 +26,9 @@ catalog entry's revision at the moment the profile was written, and the read pat
 the entry's current one (`agents/CatalogLinkOverlay.java:76`). If the catalog entry moved on,
 the profile is out of date and the page can say so.
 
-**That read path is the profile read itself.** `CatalogLinkOverlay` is applied inside
-`HermesProfiles.readProfile` (`agents/HermesProfiles.java:131`), which is the only place an
-`AgentProfileDto` is built — so there is no such thing as a profile without its links. It was a
+**That read path is the profile read itself.** `CatalogLinkOverlay` is applied in
+`RoutedProfiles` (`agents/RoutedProfiles.java:75`), the one door an `AgentProfileDto` leaves a
+framework library through — so there is no such thing as a profile without its links. It was a
 public method each controller called for itself, which is how a group deploy came to answer with
 one that had none.
 
@@ -56,7 +56,7 @@ profile, on a 12-second poll**, and needs one column.
   [profile](../agents/profile.md) by the first three key columns
 - **joins:** [Container](../docker/container.md) by `container_id` — **repointed when an upgrade
   mints a new id**, in the same transaction as `board_tasks`, via `ContainerIdListener`
-  (`docker/ContainerUpdateService.java:53`)
+  (`docker/ContainerUpdateService.java:55`)
 - **read-by:** [MCP group](mcp-group.md), which derives "which agents does this group reach"
   from these rows and stores no association of its own. One direction only — nothing here knows
   a group exists, and a group deploy writes these rows through `AgentMcpCatalogService.connect`
@@ -86,6 +86,6 @@ profile, on a 12-second poll**, and needs one column.
 
 ## See
 
-- Source: `applications/mission-control-server/src/main/java/io/hermes/missioncontrol/agents/AgentMcpCatalogService.java`
+- Source: `applications/mission-control-server/src/main/java/missioncontrol/agents/AgentMcpCatalogService.java`
   — writing a link. Reading one back onto a profile is
-  `applications/mission-control-server/src/main/java/io/hermes/missioncontrol/agents/CatalogLinkOverlay.java`
+  `applications/mission-control-server/src/main/java/missioncontrol/agents/CatalogLinkOverlay.java`

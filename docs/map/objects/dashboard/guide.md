@@ -4,7 +4,7 @@ cluster: dashboard
 universe: live
 status: verified
 verified: main @ ae0ebd6 · 2026-08-29
-entity: applications/mission-control-server/src/main/java/io/hermes/missioncontrol/skills/SkillGuideController.java
+entity: applications/mission-control-server/src/main/java/missioncontrol/skills/SkillGuideController.java
 ---
 
 # Guide
@@ -21,7 +21,7 @@ server linked to it, and **the prose itself written into the agent's skills dire
 umbrella `SKILL.md`**.
 
 That third part is what makes a guide more than a note. Hermes' own curator authors umbrella
-skills exactly like this (`agents/HermesSkills.java:310`), so writing one is the native move
+skills exactly like this (`framework/hermes/HermesSkills.java:310`), so writing one is the native move
 rather than an invention — and it is the difference between the operator having context and
 the *agent* having it. A guide the agent cannot read would leave it choosing between the
 parts with no idea they belong together.
@@ -118,6 +118,6 @@ Two orderings are load-bearing:
 
 ## See
 
-- Source: `applications/mission-control-server/src/main/java/io/hermes/missioncontrol/skills/`
+- Source: `applications/mission-control-server/src/main/java/missioncontrol/skills/`
 - Routes and the *why*: [docs/api.md](../../../api.md)
 - The half-applied rule it inherits: [profile-edit](../../processes/profile-edit.md)

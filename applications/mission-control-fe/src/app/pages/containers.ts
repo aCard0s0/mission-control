@@ -6,7 +6,8 @@ import { AgentStore } from '../core/store/agent-store';
 import { ContainerLifecycle } from '../core/store/container-lifecycle';
 import { ContainerStore } from '../core/store/container-store';
 import { HostStore } from '../core/store/host-store';
-import { ImageCatalogStore } from '../core/store/image-catalog-store';
+import { FrameworkStore } from '../core/store/framework-store';
+import { ImageCatalogStore, catalogOf } from '../core/store/image-catalog-store';
 import { StoreContext } from '../core/store/store-context';
 import { TerminalRequestStore } from '../core/store/terminal-request-store';
 import { TemplateStore } from '../core/store/template-store';
@@ -47,6 +48,7 @@ export class ContainersPage {
   private readonly confirm = inject(Confirm);
   protected readonly containers = inject(ContainerStore);
   protected readonly ctx = inject(StoreContext);
+  protected readonly frameworks = inject(FrameworkStore);
   protected readonly hosts = inject(HostStore);
   protected readonly images = inject(ImageCatalogStore);
   protected readonly lifecycle = inject(ContainerLifecycle);
@@ -64,6 +66,8 @@ export class ContainersPage {
   /** A blueprint for the default agent the image creates, or '' for hermes' own defaults. */
   protected deployTemplateId = '';
   protected deployHost = 'dh-local';
+  /** The framework the new container runs, or '' to leave it to the server's default. */
+  protected deployFramework = '';
   protected readonly deployTags = signal<string[]>([]);
   protected readonly tagsLoading = signal(false);
   protected readonly tagsError = signal<string | null>(null);
@@ -111,7 +115,7 @@ export class ContainersPage {
     const catalogs = this.images.catalog();
     const map = new Map<string, ImageTag>();
     for (const c of this.containers.containers()) {
-      const target = containerUpdate(c, catalogs[c.hostId]);
+      const target = containerUpdate(c, catalogOf(catalogs, c));
       if (target) map.set(c.id, target);
     }
     return map;
@@ -137,7 +141,7 @@ export class ContainersPage {
 
   /** The version to show for this container — the release it runs, not the pointer. */
   protected version(c: HermesContainer): string {
-    return displayVersion(c, this.images.catalog()[c.hostId]);
+    return displayVersion(c, catalogOf(this.images.catalog(), c));
   }
 
   /** True when the container tracks a moving tag, so the card can still say which. */
@@ -147,7 +151,7 @@ export class ContainersPage {
 
   /** What the update moves it to, named as the release rather than the tag. */
   protected targetLabel(c: HermesContainer, target: ImageTag): string {
-    return targetVersion(target, this.images.catalog()[c.hostId]);
+    return targetVersion(target, catalogOf(this.images.catalog(), c));
   }
 
   protected updateHint(c: HermesContainer, target: ImageTag): string {
@@ -163,7 +167,7 @@ export class ContainersPage {
 
   /** A target option, naming the release a moving tag currently points at. */
   protected optionLabel(c: HermesContainer, t: ImageTag): string {
-    const release = targetVersion(t, this.images.catalog()[c.hostId]);
+    const release = targetVersion(t, catalogOf(this.images.catalog(), c));
     const name = release === t.tag ? t.tag : `${t.tag} — ${release}`;
     if (t.tag === c.version && !isFloatingTag(t.tag)) return `${name} — current`;
     return `${name}${t.pulled ? '' : ' — not pulled'}`;
@@ -192,7 +196,7 @@ export class ContainersPage {
 
   /** Everything this container could move to: newer releases, or the same tag re-pulled. */
   private targetsFor(c: HermesContainer): ImageTag[] {
-    return updateTargets(c, this.images.catalog()[c.hostId]);
+    return updateTargets(c, catalogOf(this.images.catalog(), c));
   }
 
   /**
@@ -263,6 +267,7 @@ export class ContainersPage {
     this.deployAccess = emptyAccess();
     this.deployTemplateId = '';
     this.deployHost = this.connectedHosts()[0]?.id ?? '';
+    this.deployFramework = this.frameworks.fallback()?.id ?? '';
     this.deployTags.set([]);
     this.tagsError.set(null);
     this.tagsLoading.set(false);
@@ -294,7 +299,7 @@ export class ContainersPage {
     this.deployFailed.set(false);
     const id = await this.lifecycle.deploy(name, this.deployVersion, profiles, this.deployHost,
       { memoryMb: this.deployMemoryMb(), cpus: this.deployCpus() }, compactAccess(this.deployAccess),
-      this.deployTemplateId || null);
+      this.deployTemplateId || null, this.deployFramework);
     this.deployBusy.set(false);
     if (!id) {
       this.deployFailed.set(true);
@@ -392,7 +397,22 @@ export class ContainersPage {
     this.hostUrl = 'tcp://';
   }
 
+  /** What the deploy modal calls the thing being deployed — 'Hermes', as it always has,
+   *  until there is a second framework to tell it from. */
+  protected deployLabel(): string {
+    return this.frameworks.multiple() ? this.frameworks.label(this.deployFramework) : 'Hermes';
+  }
+
+  /** The stop dialog offers a pause only where the container's framework has one. */
+  protected canPause(c: HermesContainer): boolean {
+    return this.frameworks.supports(c.framework, 'PAUSE');
+  }
+
+  /** Reads the tags of the chosen framework's image on the chosen host. */
   protected async loadTags(hostId: string): Promise<void> {
+    const framework = this.deployFramework;
+    // host or framework changed mid-flight — the answer is for a choice no longer on screen
+    const stale = () => hostId !== this.deployHost || framework !== this.deployFramework;
     if (!hostId) {
       this.deployTags.set([]);
       this.deployVersion = '';
@@ -401,14 +421,14 @@ export class ContainersPage {
     this.tagsLoading.set(true);
     this.tagsError.set(null);
     try {
-      const { tags } = await this.images.tags(hostId);
-      if (hostId !== this.deployHost) return;   // host changed mid-flight — stale response
+      const { tags } = await this.images.tags(hostId, framework);
+      if (stale()) return;
       this.deployTags.set(tags);
       if (!tags.includes(this.deployVersion)) {
         this.deployVersion = tags.includes('latest') ? 'latest' : (tags[0] ?? '');
       }
     } catch (error) {
-      if (hostId !== this.deployHost) return;
+      if (stale()) return;
       this.tagsError.set(errorMessage(error, 'failed to load image tags'));
       this.deployTags.set([]);
       this.deployVersion = '';

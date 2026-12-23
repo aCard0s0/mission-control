@@ -46,13 +46,14 @@ The default `./mc start` flavor ([deploy/](deploy)) runs the image behind a tail
 ```bash
 # backend — http://localhost:8080
 export MC_AUTH_TOKEN=$(openssl rand -hex 32); echo "$MC_AUTH_TOKEN"   # what the UI asks for
+mvn -q install -DskipTests -Djacoco.skip=true   # once, and after a change under libs/
 cd applications/mission-control-server && MC_ALLOW_DEV_KEY=true mvn spring-boot:run
 
 # frontend — http://localhost:4300 (proxies /api and /health to :8080)
 cd applications/mission-control-fe && npm install && npm start
 ```
 
-Each app builds and tests from its own directory — there is no aggregator POM at the root.
+The backend is a Maven reactor rooted at `pom.xml`: `mvn test` from the root builds the framework libraries under `libs/` and then the server. The frontend builds from its own directory.
 
 The frontend always talks to the backend — run both, and `npm start` proxies `/api` and `/health` to `:8080`. There is no demo-data mode: an unreachable backend shows an empty dashboard and a banner saying so, rather than inventory nobody can act on.
 

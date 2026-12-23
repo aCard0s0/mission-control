@@ -4,7 +4,7 @@ cluster: models
 universe: live
 status: verified
 verified: claude/codex-picker @ 6cc1283 · 2026-09-22
-entity: applications/mission-control-server/src/main/java/io/hermes/missioncontrol/agents/api/AuthProviderDto.java
+entity: libs/agent-framework-api/src/main/java/missioncontrol/agents/api/AuthProviderDto.java
 ---
 
 # Auth provider
@@ -76,5 +76,5 @@ the container. See also `ApiKeyStatusDto` and `ApiKeyProviderDto` in the same pa
 
 ## See
 
-- Source: `applications/mission-control-server/src/main/java/io/hermes/missioncontrol/agents/HermesSetup.java`
+- Source: `framework/hermes/HermesSetup.java`
 - Controller: `agents/web/AgentSetupController.java:40`

@@ -12,7 +12,7 @@
     </div>
 
     <nav>
-      @for (item of nav; track item.path) {
+      @for (item of nav(); track item.path) {
         <a [routerLink]="item.path" routerLinkActive="active"
            [routerLinkActiveOptions]="{ exact: item.exact }" (click)="closeSide()">
           <mc-nav-icon class="ico" [icon]="item.icon" />{{ item.label }}
@@ -43,6 +43,7 @@
         @if (containers.selected(); as c) {
           <mc-status [status]="c.status" label=" " [live]="c.status === 'running' || c.status === 'unhealthy'" />
           <span>{{ c.name }}</span>
+          @if (frameworks.multiple()) { <span class="chip off mono">{{ frameworks.label(c.framework) }}</span> }
           <span class="hash">{{ c.shortId }}</span>
         } @else {
           <span class="dim">no container</span>
@@ -57,6 +58,7 @@
             <button class="ctx-row" [class.sel]="c.id === containers.selectedContainerId()" (click)="pick(c.id)">
               <mc-status [status]="c.status" label=" " />
               <span>{{ c.name }}</span>
+              @if (frameworks.multiple()) { <span class="chip off mono">{{ frameworks.label(c.framework) }}</span> }
               <span class="hash faint">{{ c.shortId }}</span>
               <span class="meta">
                 {{ c.version }} · up {{ uptime(c.startedAt) }}<br>

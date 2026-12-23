@@ -8,12 +8,12 @@ import {
 } from '../core/models';
 import { OverviewPage } from './overview';
 import { button, el, text } from '../testing/dom';
-import { agent, cronJob as job, mcpServer, skill as buildSkill } from '../testing/models';
-import { provideStores } from '../testing/store';
+import { FRAMEWORKS, agent, cronJob as job, mcpServer, skill as buildSkill } from '../testing/models';
+import { knowFrameworks, provideStores } from '../testing/store';
 
 const container: HermesContainer = {
   id: 'c-1', name: 'hermes-prod', shortId: 'c1', hostId: 'dh-local', status: 'running',
-  image: 'hermes', version: 'v1', imageDigest: null, release: null, startedAt: 1, cpu: 12, ram: 512, ramTotal: 2048,
+  framework: 'hermes', image: 'hermes', version: 'v1', imageDigest: null, release: null, startedAt: 1, cpu: 12, ram: 512, ramTotal: 2048,
   disk: 4, diskTotal: 40, netIn: 1, netOut: 2, cpuHist: [1, 2], ramHist: [1, 2], netHist: [1, 2],
   published: [],
 };
@@ -206,6 +206,15 @@ describe('OverviewPage profile rows', () => {
 });
 
 describe('OverviewPage scheduled jobs', () => {
+  it('has no scheduler card for a framework with no scheduler', () => {
+    const { fixture } = render(storeStub({ container: { ...container, framework: 'openclaw' } }));
+    knowFrameworks(FRAMEWORKS);
+    fixture.detectChanges();
+
+    expect(text(fixture)).not.toContain('SCHEDULER');
+    expect(el(fixture).querySelector('.head-meta')!.textContent).toContain('OpenClaw');
+  });
+
   it('is itself the way to the calendar, with no link of its own to carry', () => {
     const { fixture, navigate } = render(storeStub({ jobs: [job('j-1')] }));
 
@@ -315,7 +324,7 @@ describe('OverviewPage log tail', () => {
 
 describe('OverviewPage image-is-behind notice', () => {
   const catalog = (digest: string | null): Record<string, ImageCatalog> => ({
-    'dh-local': {
+    'dh-local/hermes': {
       repository: 'hermes',
       tags: [{ tag: 'latest', pulled: true, digest }],
       registryStatus: 'ok',

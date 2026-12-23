@@ -10,7 +10,7 @@
     <relativePath/>
   </parent>
 
-  <groupId>io.hermes</groupId>
+  <groupId>missioncontrol</groupId>
   <artifactId>mission-control-server</artifactId>
   <version>0.1.0</version>
   <packaging>jar</packaging>
@@ -27,6 +27,34 @@
   </properties>
 
   <dependencies>
+    <!-- The agent frameworks. The server compiles against the API alone; the implementations
+         are runtime-only, so naming one in server code does not compile. Adding a framework is
+         one more entry here. -->
+    <dependency>
+      <groupId>missioncontrol</groupId>
+      <artifactId>agent-framework-api</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>missioncontrol</groupId>
+      <artifactId>agent-framework-hermes</artifactId>
+      <version>${project.version}</version>
+      <scope>runtime</scope>
+    </dependency>
+    <dependency>
+      <groupId>missioncontrol</groupId>
+      <artifactId>agent-framework-openclaw</artifactId>
+      <version>${project.version}</version>
+      <scope>runtime</scope>
+    </dependency>
+    <dependency>
+      <groupId>missioncontrol</groupId>
+      <artifactId>agent-framework-hermes</artifactId>
+      <version>${project.version}</version>
+      <type>test-jar</type>
+      <scope>test</scope>
+    </dependency>
+
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-web</artifactId>
@@ -145,8 +173,8 @@
             <!-- the entry point and the response records carry no logic worth a number.
                  *Request* records are deliberately NOT excluded: their bean-validation
                  annotations are the contract the controller tests exist to prove. -->
-            <exclude>io/hermes/missioncontrol/MissionControlApplication.class</exclude>
-            <exclude>io/hermes/missioncontrol/**/*Dto.class</exclude>
+            <exclude>missioncontrol/MissionControlApplication.class</exclude>
+            <exclude>missioncontrol/**/*Dto.class</exclude>
           </excludes>
         </configuration>
         <executions>

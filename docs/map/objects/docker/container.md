@@ -4,7 +4,7 @@ cluster: docker
 universe: live
 status: verified
 verified: main @ 7d99214 · 2026-09-03
-entity: applications/mission-control-server/src/main/java/io/hermes/missioncontrol/docker/ManagedContainer.java
+entity: applications/mission-control-server/src/main/java/missioncontrol/docker/ManagedContainer.java
 ---
 
 # Container
@@ -38,14 +38,15 @@ The label vocabulary — `docker/ManagedContainer.java:29`:
 | `DATA_VOLUME_LABEL` | `mc.dataVolume` | names the volume holding profiles, souls, skills, history |
 | `PROFILES_LABEL` | `mc.profiles` | profiles seeded **at deploy time** — not what exists now |
 | `BOOTSTRAP_LABEL` | `mc.bootstrap` | the short-lived one-shot that seeds a volume |
-| `DATA_VOLUME_PREFIX` | `mc-hermes-` | distinguishes our volume from one another tool labelled by copying ours |
+| `FRAMEWORK_LABEL` | `mc.framework` | the agent framework deployed in it (`hermes`, `openclaw`). Absent on containers older than the label: `docker/Frameworks.java` then goes by image, then `MC_DEFAULT_FRAMEWORK` |
+| `DATA_VOLUME_PREFIX` | `mc-<framework>-` | distinguishes our volume from one another tool labelled by copying ours. An unlabelled container's is `mc-hermes-`, the only prefix there was |
 | `DATA_MOUNT` | `/opt/data` | mount point inside the container |
 
 Wire record — `docker/ContainerDto.java:6`. Two fields are easy to misread:
 
 - `imageDigest` — the registry manifest digest, null if never pulled from a registry. **The only
   evidence a container on a floating tag such as `latest` is behind**; the tag string always
-  looks current (`docker/ContainerDto.java:15`).
+  looks current (`docker/ContainerDto.java:16`).
 - `release` — the Hermes release the image carries, read from `hermes_cli/__init__.py` over one
   exec per image id and cached for the life of the process. A `latest` built from `main` shares
   its digest with no release tag, so this is the only thing that can name it; the UI shows it in
@@ -54,7 +55,7 @@ Wire record — `docker/ContainerDto.java:6`. Two fields are easy to misread:
 
 ## Connected to
 
-- **owns:** its `mc-hermes-<name>` data volume; the [Profiles](../agents/profile.md) inside it
+- **owns:** its `mc-<framework>-<name>` data volume; the [Profiles](../agents/profile.md) inside it
 - **owned-by:** a [Docker host](docker-host.md)
 - **joins:** `board_tasks.container_id`, `mcp_agent_links.container_id` — both are repointed
   when an upgrade mints a new container id (see [upgrade-image](../../processes/upgrade-image.md))
@@ -63,7 +64,7 @@ Wire record — `docker/ContainerDto.java:6`. Two fields are easy to misread:
 
 ## If you change this
 
-- **Hits:** `HermesDeployer` (writes labels), `ContainerUpgrader` (validates and copies them),
+- **Hits:** `ContainerDeployer` (writes labels), `ContainerUpgrader` (validates and copies them),
   `ContainerLifecycle` (volume removal decision), `ContainerInventory` (fleet filtering) — the
   four classes the vocabulary was extracted from. Renaming a label or the volume prefix means
   all four, which is the whole point of the class existing.
@@ -83,5 +84,5 @@ Wire record — `docker/ContainerDto.java:6`. Two fields are easy to misread:
 
 ## See
 
-- Source: `applications/mission-control-server/src/main/java/io/hermes/missioncontrol/docker/`
+- Source: `applications/mission-control-server/src/main/java/missioncontrol/docker/`
 - Deploy defaults and the image-update contract: [../../../architecture.md](../../../architecture.md)

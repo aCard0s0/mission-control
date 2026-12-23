@@ -4,6 +4,7 @@ import { mapPool } from '../map-pool';
 import { OutboundWebhook, WebhookListener, WebhookRoute } from '../models';
 import { AgentStore } from './agent-store';
 import { ContainerStore } from './container-store';
+import { FrameworkStore } from './framework-store';
 import { StoreContext } from './store-context';
 
 /**
@@ -42,11 +43,13 @@ export class WebhookStore {
 
   private readonly ctx = inject(StoreContext);
   private readonly agents = inject(AgentStore);
+  private readonly containers = inject(ContainerStore);
+  private readonly frameworks = inject(FrameworkStore);
 
   constructor() {
     // the routes on screen belong to the selected container's profiles, so a
     // switch re-reads rather than waiting out the poll
-    inject(ContainerStore).onSelect(() => void this.refresh());
+    this.containers.onSelect(() => void this.refresh());
   }
 
   /** One read per profile in the selected container, unioned. */
@@ -55,7 +58,9 @@ export class WebhookStore {
     this.refreshInFlight = true;
     try {
       const profiles = this.agents.forSelectedContainer();
-      if (!profiles.length) {
+      // a framework with no webhooks answers 501 per profile — do not ask
+      const hooked = this.frameworks.supports(this.containers.selected()?.framework, 'WEBHOOKS');
+      if (!profiles.length || !hooked) {
         this.routes.set([]);
         this.listeners.set([]);
         this.outbound.set([]);

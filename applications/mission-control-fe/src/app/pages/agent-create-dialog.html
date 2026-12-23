@@ -97,13 +97,15 @@
           </div>
         }
       }
-      <div class="field">
-        <label for="new-clone-from-copies">clone from — optional, copies config + soul + skills</label>
-        <select id="new-clone-from-copies" class="select" [(ngModel)]="cloneFrom">
-          <option value="">— blank profile —</option>
-          @for (a of agents.forSelectedContainer(); track a.id) { <option [value]="a.id">{{ a.name }}</option> }
-        </select>
-      </div>
+      @if (canClone()) {
+        <div class="field">
+          <label for="new-clone-from-copies">clone from — optional, copies config + soul + skills</label>
+          <select id="new-clone-from-copies" class="select" [(ngModel)]="cloneFrom">
+            <option value="">— blank profile —</option>
+            @for (a of agents.forSelectedContainer(); track a.id) { <option [value]="a.id">{{ a.name }}</option> }
+          </select>
+        </div>
+      }
       <p class="lock-hint">equivalent CLI: <code>hermes profile create {{ name || 'my-agent' }}{{ cloneFrom ? ' --clone' : '' }}</code></p>
       @if (busy()) {
         <p class="lock-hint">the profile is created inside the container, not in this window —

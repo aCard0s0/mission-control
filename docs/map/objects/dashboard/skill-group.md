@@ -4,7 +4,7 @@ cluster: dashboard
 universe: live
 status: verified
 verified: main @ 7d99214 · 2026-09-03
-entity: applications/mission-control-server/src/main/java/io/hermes/missioncontrol/skills/SkillGroupController.java
+entity: applications/mission-control-server/src/main/java/missioncontrol/skills/SkillGroupController.java
 ---
 
 # Skill group
@@ -97,6 +97,6 @@ package refuse.
 
 ## See
 
-- Source: `applications/mission-control-server/src/main/java/io/hermes/missioncontrol/skills/`
+- Source: `applications/mission-control-server/src/main/java/missioncontrol/skills/`
 - Routes and the *why*: [docs/api.md](../../../api.md)
 - The set that *does* deploy: [guide](guide.md)

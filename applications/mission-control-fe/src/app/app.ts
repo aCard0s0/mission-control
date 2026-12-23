@@ -5,8 +5,9 @@ import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AgentStore } from './core/store/agent-store';
 import { ContainerStore } from './core/store/container-store';
 import { HostStore } from './core/store/host-store';
-import { ImageCatalogStore } from './core/store/image-catalog-store';
-import { signInRequired } from './core/hermes-api';
+import { FrameworkStore } from './core/store/framework-store';
+import { ImageCatalogStore, catalogOf } from './core/store/image-catalog-store';
+import { FrameworkCapability, signInRequired } from './core/hermes-api';
 import { displayVersion } from './core/image-policy';
 import { LiveSync } from './core/store/live-sync';
 import { StoreContext } from './core/store/store-context';
@@ -36,6 +37,9 @@ const NAV = [
   { path: '/server-logs', label: 'Server Logs', icon: 'doc', exact: false },
 ];
 
+/** The pages that are one framework capability and nothing else. */
+const NAV_NEEDS: Record<string, FrameworkCapability> = { '/calendar': 'CRON', '/webhooks': 'WEBHOOKS' };
+
 @Component({
   selector: 'app-root',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -48,11 +52,18 @@ export class App {
   protected readonly agents = inject(AgentStore);
   protected readonly containers = inject(ContainerStore);
   protected readonly ctx = inject(StoreContext);
+  protected readonly frameworks = inject(FrameworkStore);
   protected readonly hosts = inject(HostStore);
   protected readonly images = inject(ImageCatalogStore);
   protected readonly liveSync = inject(LiveSync);
   protected readonly locked = signInRequired;
-  protected readonly nav = NAV;
+  /** The pages worth offering for the selected container — one whose framework has no
+   *  scheduler or no webhooks loses that entry rather than keeping a page that answers 501. */
+  protected readonly nav = computed(() => {
+    const framework = this.containers.selected()?.framework;
+    return NAV.filter(item =>
+      !(item.path in NAV_NEEDS) || this.frameworks.supports(framework, NAV_NEEDS[item.path]));
+  });
   protected readonly uptime = uptime;
   protected readonly pct = pct;
 
@@ -84,7 +95,7 @@ export class App {
    *  and the release rather than a pointer, the same way the container card names it. */
   protected readonly imageLine = computed(() => {
     const catalog = this.images.catalog();
-    const versions = new Set(this.containers.containers().map(c => displayVersion(c, catalog[c.hostId])));
+    const versions = new Set(this.containers.containers().map(c => displayVersion(c, catalogOf(catalog, c))));
     if (!versions.size) return 'hermes-agent · no containers';
     return versions.size === 1
       ? `hermes-agent ${[...versions][0]}`

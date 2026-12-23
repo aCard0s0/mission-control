@@ -14,6 +14,7 @@
       @if (a.gateway.activeAgents > 0) {
         <span class="chip info mono">{{ a.gateway.activeAgents }} in flight</span>
       }
+      @if (frameworks.multiple() && framework(); as fw) { <span class="chip off mono">{{ frameworks.label(fw) }}</span> }
       <span class="chip info mono">{{ a.provider }} / {{ a.model }}</span>
       <button class="btn sm" (click)="openCapture()">save as template</button>
       <button class="btn sm danger ghost" (click)="remove()">delete profile</button>
@@ -21,7 +22,7 @@
   </div>
 
   <div class="tabbar mono" data-reveal>
-    @for (t of tabs; track t) {
+    @for (t of tabs(); track t) {
       <button class="tab" [class.on]="activeTab() === t" (click)="selectTab(t)">{{ t }}</button>
     }
   </div>
@@ -56,14 +57,16 @@
           <div class="panel-h">
             GATEWAY
             <span class="spacer"></span>
-            @if (a.gateway.paused) {
-              <button class="btn sm" [disabled]="pausing()" (click)="resume()">
-                {{ pausing() ? 'resuming…' : 'resume' }}
-              </button>
-            } @else {
-              <button class="btn sm danger ghost" [disabled]="pausing()" (click)="openPause()">
-                {{ pausing() ? 'pausing…' : 'pause' }}
-              </button>
+            @if (can('PAUSE')) {
+              @if (a.gateway.paused) {
+                <button class="btn sm" [disabled]="pausing()" (click)="resume()">
+                  {{ pausing() ? 'resuming…' : 'resume' }}
+                </button>
+              } @else {
+                <button class="btn sm danger ghost" [disabled]="pausing()" (click)="openPause()">
+                  {{ pausing() ? 'pausing…' : 'pause' }}
+                </button>
+              }
             }
           </div>
           <div class="panel-b kv mono">
@@ -107,6 +110,7 @@
           </div>
         </div>
 
+        @if (can('SESSIONS')) {
         <div class="panel" data-reveal>
           <div class="panel-h">SESSIONS <span class="spacer"></span><button class="linklike mono" (click)="selectTab('sessions')">open →</button></div>
           <div class="panel-b">
@@ -114,6 +118,7 @@
               <button class="linklike" (click)="selectTab('sessions')">SESSIONS tab</button>.</p>
           </div>
         </div>
+        }
       </div>
     }
 

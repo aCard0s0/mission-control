@@ -8,8 +8,8 @@ import {
 } from '../core/models';
 import { AgentCreateDialog } from './agent-create-dialog';
 import { TestFixture, choose, el, field, fill, settle, text } from '../testing/dom';
-import { container as buildContainer, template as buildTemplate } from '../testing/models';
-import { provideStores } from '../testing/store';
+import { FRAMEWORKS, container as buildContainer, template as buildTemplate } from '../testing/models';
+import { knowFrameworks, provideStores } from '../testing/store';
 
 const llm: LlmProvider[] = [
   { key: 'nous', label: 'Nous Portal', needsKey: false, oauth: true, hasCatalog: true, envVar: null },
@@ -107,6 +107,18 @@ const sent = (store: ReturnType<typeof storeStub>): NewAgent =>
   store.agents.create.mock.calls[0][0] as NewAgent;
 
 describe('AgentCreateDialog opening', () => {
+  it('offers clone-from on Hermes and not on a framework that cannot clone', async () => {
+    const hermes = await render(storeStub());
+    knowFrameworks(FRAMEWORKS);
+    hermes.fixture.detectChanges();
+    expect(text(hermes.fixture)).toContain('clone from');
+
+    const claw = await render(storeStub(), { ...container, framework: 'openclaw' });
+    knowFrameworks(FRAMEWORKS);
+    claw.fixture.detectChanges();
+    expect(text(claw.fixture)).not.toContain('clone from');
+  });
+
   it('does not ask a stopped container for its auth status — it cannot answer', async () => {
     const { store } = await render(storeStub(), { ...container, status: 'stopped' });
 

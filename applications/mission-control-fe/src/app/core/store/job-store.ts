@@ -4,6 +4,7 @@ import { mapPool } from '../map-pool';
 import { CronJob } from '../models';
 import { AgentStore } from './agent-store';
 import { ContainerStore } from './container-store';
+import { FrameworkStore } from './framework-store';
 import { StoreContext } from './store-context';
 
 /**
@@ -36,6 +37,7 @@ export class JobStore {
   private readonly ctx = inject(StoreContext);
   private readonly containers = inject(ContainerStore);
   private readonly agents = inject(AgentStore);
+  private readonly frameworks = inject(FrameworkStore);
 
   constructor() {
     // the schedule on screen belongs to the selected container's profiles, so a
@@ -49,7 +51,9 @@ export class JobStore {
     this.refreshInFlight = true;
     try {
       const profiles = this.agents.forSelectedContainer();
-      if (!profiles.length) {
+      // a framework with no scheduler answers 501 per profile, every tick — do not ask
+      const scheduled = this.frameworks.supports(this.containers.selected()?.framework, 'CRON');
+      if (!profiles.length || !scheduled) {
         this.jobs.set([]);
         return;
       }

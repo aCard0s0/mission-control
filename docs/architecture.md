@@ -12,6 +12,11 @@ mission-control/
 ├── applications/
 │   ├── mission-control-fe/        Angular 22 dashboard (zoneless, signals, GSAP)
 │   └── mission-control-server/    Spring Boot 3.5 backend (Java 24); `mcpendpoint/` serves the API to agents at `POST /mcp`
+├── libs/
+│   ├── agent-framework-api/       the SPI the server programs against, and the DTOs both sides share
+│   ├── agent-framework-hermes/    Hermes Agent: every `hermes` CLI spelling and in-container path
+│   └── agent-framework-openclaw/  OpenClaw: the same SPI over `openclaw.json` and the `openclaw` CLI
+├── pom.xml                        backend reactor: the three libs, then the server
 ├── deploy/                        compose stack — tailscale sidecar + app
 │   ├── compose.yml                base stack: no host ports, userspace sidecar
 │   ├── compose.local.yml          opt-in loopback port (./mc start --local)
@@ -21,6 +26,25 @@ mission-control/
 ├── mc                             manager script — build + deploy (tailnet or plain)
 └── Dockerfile                     combined image (FE + BE, one container)
 ```
+
+### The server names no agent framework
+
+The server depends on `agent-framework-api` at compile scope and on the two implementations at
+**runtime** scope, so nothing in it can import a Hermes or OpenClaw class — the compiler holds
+the line, not a convention. Each library contributes one `AgentFramework` bean, found by
+component scan; a third framework is a third library and one dependency line.
+
+An `AgentFramework` says how its container is built (`RuntimeSpec`: image, data mount, exec
+user, gateway command, reserved mounts), how a fresh one is bootstrapped and judged ready, and
+hands over the surfaces it implements: `AgentProfiles` always, `AgentSetup`, `AgentCron` and
+`AgentWebhooks` when it has them. `docker/Frameworks` resolves a container to its framework —
+the `mc.framework` label, else the image, else `MC_DEFAULT_FRAMEWORK` — and `agents/Routed*`
+are the beans the controllers hold: each call is one resolve and one delegate. A surface the
+framework lacks throws `UnsupportedOperationException`, which is HTTP 501.
+
+OpenClaw's library is deliberately the smaller one: profiles, model, keys, SOUL/MEMORY, skills,
+MCP servers and logs. It has no cron, webhooks, setup, sessions, pause or clone surface yet, and
+its MCP servers, API keys and logs are container-wide where Hermes' are per profile.
 
 ## How the pieces fit
 
@@ -145,7 +169,7 @@ and bind mounts, with presets for the Hermes features that need them — hermes'
 (9119, behind a generated basic-auth password), the API server (8642, with a generated key; also
 what `hermes peer` talks to), a webhook listener (8644) and a repository mount. Every port binds
 `127.0.0.1` unless the operator changes it, the same default `./mc` uses for the dashboard itself.
-`HostAccess` holds the rules; `HermesDeployer` applies them to the gateway container only, never
+`HostAccess` holds the rules; `ContainerDeployer` applies them to the gateway container only, never
 to the one-shots that seed the volume; `ContainerUpgrader` lays an update's over what the
 container already has. On the update the tag the container already runs is a legitimate target
 once access comes with it — the recreate is then the point — and the card's *host access* button
@@ -303,19 +327,21 @@ WebSocket frames carry raw terminal bytes; a text frame (`{"type":"resize",…}`
 |---|---|---|
 | `MC_DOCKER_SOCKET` | `unix:///var/run/docker.sock` | local daemon endpoint |
 | `MC_CONTAINER_FILTER` | `hermes` | substring marking Hermes-related containers (`?all=true` bypasses) |
-| `MC_HERMES_IMAGE` | `nousresearch/hermes-agent` | image used by deploys |
+| `MC_HERMES_IMAGE` | `nousresearch/hermes-agent` | image a Hermes deploy uses; blank takes Hermes out of the fleet match |
+| `MC_OPENCLAW_IMAGE` | `openclaw/openclaw` | image an OpenClaw deploy uses. Published tags are looked up on Docker Hub only |
+| `MC_DEFAULT_FRAMEWORK` | `hermes` | framework of a deploy that names none, and of a container carrying neither an `mc.framework` label nor a known image |
 | `MC_REGISTRY_TAGS` | `true` | look up published tags on Docker Hub; set `false` for air-gapped installs (tag listing then shows only pulled images) |
 | `MC_DB_PATH` | `/data/mission-control.db` | SQLite file |
 | `MC_MCP_STACK_DIR` | `/data/mcp-stacks` in the image | generated non-secret per-host Compose files |
 | `MC_API_BASE_URL` | `` (same origin) | only for split FE/BE deployments |
 | `MC_PORT` | `8080` | server port |
-| `MC_TERMINAL_USER` | `hermes` | container user the web terminal's shell runs as; empty keeps the image default |
+| `MC_TERMINAL_USER` | unset | container user the web terminal's shell runs as; unset takes the framework's own (`hermes`, `node`) |
 | `MC_SECRET_KEY` | required | AES key for encrypted template secrets; `./mc` creates and reuses it automatically |
 | `MC_SECRET_KEY_PREVIOUS` | empty | prior key accepted temporarily during rotation |
 | `MC_AUTH_TOKEN` | required | the access token every API call and terminal must present, 32+ characters of `A-Za-z0-9_-`; `./mc` creates it, `./mc token` prints it |
 | `MC_MCP_MODE` | `full` | what `POST /mcp` lets an agent do: `full`, `read` (GET only) or `off` (404). Unknown value fails startup |
 | `MC_CORS_ORIGINS` | the `ng serve` origins | where the dashboard is served from. Origins allowed to write, and (with loopback) the only `Host` names answered |
-| `MC_LOG_LEVEL` | `INFO` | level for `io.hermes.missioncontrol` only; `DEBUG` adds per-operation detail without turning on the libraries' own logging |
+| `MC_LOG_LEVEL` | `INFO` | level for `missioncontrol` only; `DEBUG` adds per-operation detail without turning on the libraries' own logging |
 
 ### Logging
 
@@ -444,6 +470,7 @@ way a webhook listener is reachable.
 
 ```bash
 # backend (terminal 1) — http://localhost:8080
+mvn -q install -DskipTests -Djacoco.skip=true   # once, and after a change under libs/
 cd applications/mission-control-server && MC_ALLOW_DEV_KEY=true mvn spring-boot:run
 
 # frontend (terminal 2) — http://localhost:4300, proxies /api + /health to :8080

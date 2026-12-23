@@ -4,7 +4,7 @@ cluster: agents
 universe: live
 status: verified
 verified: main @ 7d99214 · 2026-09-03
-entity: applications/mission-control-server/src/main/java/io/hermes/missioncontrol/agents/ProfilePaths.java
+entity: libs/agent-framework-hermes/src/main/java/missioncontrol/framework/hermes/ProfilePaths.java
 ---
 
 # Profile — the UI's "Agent"
@@ -26,7 +26,7 @@ design of this cluster, and it is not a preference: hermes parses schedule expre
 ids, generates HMAC secrets and owns its config schema. Reading its JSON is stable; parsing its
 printed tables is not.
 
-`ProfileSpec` exists for a defect its comment records (`agents/ProfileSpec.java:6`):
+`ProfileSpec` exists for a defect its comment records (`framework/ProfileSpec.java:7`):
 `CreateAgentRequest` was doing this job, and the template-deploy caller — which never serves an
 HTTP request — had to pass `null` for a `@NotBlank hostId` to use it. Bean validation does not
 run on a hand-built record, so the annotation neither held nor mattered on that path, and the
@@ -35,18 +35,18 @@ constructor, so it holds for both flows.
 
 `ProfileInventory` is a separate component because two unrelated callers need the same listing:
 the agent inventory, and the webhook code working out which ports the *other* profiles already
-bound (`agents/ProfileInventory.java:8`).
+bound (`framework/hermes/ProfileInventory.java:8`).
 
-**Every profile is read through `CatalogLinkOverlay`** (`agents/HermesProfiles.java:131`), which
+**Every profile is read through `CatalogLinkOverlay`** (`agents/RoutedProfiles.java:75`), which
 lays the dashboard's [MCP catalog links](../mcp/agent-mcp-link.md) over the entries the container
-reports. It sits in the read because `readProfile` is the only place an `AgentProfileDto` is
-built; as a public method on `AgentMcpCatalogService` it was fifteen call sites in six
+reports. It sits in `RoutedProfiles` because that is the only door an `AgentProfileDto` leaves a
+framework library through; as a public method on `AgentMcpCatalogService` it was fifteen call sites in six
 controllers, and the two that forgot it answered with profiles whose catalog-linked MCP entries
 read as custom (`agents/CatalogLinkOverlay.java:51`).
 
 ## Shape
 
-Paths inside the container — `agents/ProfilePaths.java:17`:
+Paths inside the container — `framework/hermes/ProfilePaths.java:19`:
 
 | Thing | Path |
 |---|---|
@@ -79,7 +79,7 @@ Name validity: `isValidName`, `:101`, pattern from `ProfileSpec.NAME_PATTERN`.
 
 - **Hits:** every `agents/` service and all nine controllers in `agents/web/`; the Agents page
   and all four panels (`pages/agent-{detail,mcp,setup,skills}-panel.ts`);
-  `core/store/agent-*.ts`; the 12 s agents poll (`core/store/live-sync.ts:23`).
+  `core/store/agent-*.ts`; the 12 s agents poll (`core/store/live-sync.ts:24`).
 - **Does not hit:** the container's own lifecycle. A profile is a directory in a volume —
   creating or removing one does not restart anything, though a *gateway* may need to be running
   for the profile to actually do work.
@@ -95,5 +95,5 @@ Name validity: `isValidName`, `:101`, pattern from `ProfileSpec.NAME_PATTERN`.
 
 ## See
 
-- Source: `applications/mission-control-server/src/main/java/io/hermes/missioncontrol/agents/`
+- Source: `applications/mission-control-server/src/main/java/missioncontrol/agents/`
 - The read-file/write-CLI rule: [../../processes/profile-edit.md](../../processes/profile-edit.md)

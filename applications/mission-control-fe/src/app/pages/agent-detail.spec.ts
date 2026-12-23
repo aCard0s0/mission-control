@@ -6,8 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AgentProfile, ChatMessage, SessionInfo } from '../core/models';
 import { AgentDetailPage } from './agent-detail';
 import { TestFixture, button, el, fill, press, settle, text, stubConfirm } from '../testing/dom';
-import { agent as buildAgent, skill } from '../testing/models';
-import { provideStores } from '../testing/store';
+import { FRAMEWORKS, agent as buildAgent, container, skill } from '../testing/models';
+import { knowFrameworks, provideStores } from '../testing/store';
 
 /** The profile every test on this page is about. */
 const agent = (patch: Partial<AgentProfile> = {}): AgentProfile => buildAgent('a-atlas', {
@@ -810,5 +810,84 @@ describe('AgentDetailPage against the poll', () => {
 
     const asked = store.agents.logTail.mock.calls.map(c => c[0]);
     expect(asked.at(-1)).toBe('a-scribe');
+  });
+});
+
+describe('AgentDetailPage on a framework that lacks capabilities', () => {
+  const tabNames = (fixture: TestFixture): string[] =>
+    Array.from(el(fixture).querySelectorAll('.tabbar .tab')).map(b => (b.textContent ?? '').trim());
+
+  /** The page for `atlas`, whose container (`c-1`) runs `framework`. */
+  const renderOn = (framework: string) => {
+    const store = {
+      ...storeStub(agent()),
+      containers: { containers: signal([container('c-1', { framework })]) },
+    };
+    const rendered = render(store);
+    knowFrameworks(FRAMEWORKS);
+    rendered.fixture.detectChanges();
+    return rendered;
+  };
+
+  beforeEach(() => vi.useFakeTimers());
+
+  afterEach(() => {
+    vi.clearAllTimers();
+    vi.useRealTimers();
+  });
+
+  it('keeps every tab for Hermes, exactly as before a second framework existed', () => {
+    const { fixture } = renderOn('hermes');
+
+    expect(tabNames(fixture))
+      .toEqual(['overview', 'setup', 'skills', 'mcp', 'jobs', 'activity', 'files', 'sessions']);
+    expect(button(fixture, 'pause')).toBeTruthy();
+    expect(text(fixture)).toContain('SESSIONS tab');
+  });
+
+  it('keeps every tab when nothing says which framework the container runs', () => {
+    // an older backend, or a container listed before the framework list landed
+    const { fixture } = renderOn('');
+
+    expect(tabNames(fixture))
+      .toEqual(['overview', 'setup', 'skills', 'mcp', 'jobs', 'activity', 'files', 'sessions']);
+  });
+
+  it('drops setup, jobs and sessions for OpenClaw rather than leaving tabs that answer 501', () => {
+    const { fixture } = renderOn('openclaw');
+
+    expect(tabNames(fixture)).toEqual(['overview', 'skills', 'mcp', 'activity', 'files']);
+  });
+
+  it('offers OpenClaw no pause and no way into sessions from the overview', () => {
+    const { fixture } = renderOn('openclaw');
+
+    const labels = Array.from(el(fixture).querySelectorAll('button')).map(b => (b.textContent ?? '').trim());
+    expect(labels).not.toContain('pause');
+    expect(labels).not.toContain('resume');
+    expect(text(fixture)).not.toContain('SESSIONS tab');
+    // the gateway panel itself stays: its state is read, not acted on
+    expect(text(fixture)).toContain('GATEWAY');
+  });
+
+  it('will not be linked onto a tab the framework does not have', async () => {
+    const { fixture, store } = renderOn('openclaw');
+
+    // what a `?tab=sessions` link does once the page is up
+    fixture.componentRef.setInput('tab', 'sessions');
+    fixture.detectChanges();
+    await settle(fixture);
+
+    expect(el(fixture).querySelector('.tabbar .tab.on')!.textContent).toContain('overview');
+    expect(store.setup.sessions).not.toHaveBeenCalled();
+  });
+
+  it('names the framework in the header only when there is more than one', () => {
+    const { fixture } = renderOn('openclaw');
+    expect(el(fixture).querySelector('.head-right')!.textContent).toContain('OpenClaw');
+
+    knowFrameworks([FRAMEWORKS[1]]);
+    fixture.detectChanges();
+    expect(el(fixture).querySelector('.head-right')!.textContent).not.toContain('OpenClaw');
   });
 });
