@@ -201,12 +201,69 @@ class AgentSetupAndSessionsControllerTest {
   @Test
   void listingSessionsDelegates() throws Exception {
     hostIsConnected(hosts);
-    when(profiles.listSessions(HOST, CONTAINER, PROFILE))
-        .thenReturn(List.of(new SessionDto("s-1", "first run", "cli", 1_700_000_000_000L, 4, "done")));
+    // no query: the page the route returned before it could be paged
+    when(profiles.listSessions(HOST, CONTAINER, PROFILE, 200, 0))
+        .thenReturn(new io.hermes.missioncontrol.agents.api.SessionPageDto(
+            List.of(new SessionDto("s-1", "first run", "cli", 1_700_000_000_000L, 4, "done")),
+            312, 5, 200, 0));
 
     mvc.perform(get(BASE + "/sessions"))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$[0].id").value("s-1"));
+        .andExpect(jsonPath("$.sessions[0].id").value("s-1"))
+        .andExpect(jsonPath("$.total").value(312))
+        .andExpect(jsonPath("$.archived").value(5));
+  }
+
+  @Test
+  void aSessionPageIsAskedForWithItsLimitAndOffset() throws Exception {
+    hostIsConnected(hosts);
+    when(profiles.listSessions(HOST, CONTAINER, PROFILE, 50, 200))
+        .thenReturn(new io.hermes.missioncontrol.agents.api.SessionPageDto(List.of(), 312, 5, 50, 200));
+
+    mvc.perform(get(BASE + "/sessions").queryParam("limit", "50").queryParam("offset", "200"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.limit").value(50))
+        .andExpect(jsonPath("$.offset").value(200));
+  }
+
+  @Test
+  void aSessionExportIsADownloadOfWhateverTheStoreWrites() throws Exception {
+    hostIsConnected(hosts);
+    when(profiles.sessionCounts(HOST, CONTAINER, PROFILE)).thenReturn(java.util.Map.of(PROFILE, 1));
+    org.mockito.Mockito.doAnswer(call -> {
+      java.io.OutputStream out = call.getArgument(3);
+      out.write("{\"type\":\"export\",\"sessions\":1}\n{\"type\":\"end\",\"complete\":true}\n"
+          .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+      return null;
+    }).when(profiles).exportSessions(org.mockito.ArgumentMatchers.eq(HOST),
+        org.mockito.ArgumentMatchers.eq(CONTAINER), org.mockito.ArgumentMatchers.anyMap(),
+        org.mockito.ArgumentMatchers.any());
+
+    // "export" is a literal under /sessions, and must not be read as a session id
+    mvc.perform(get(BASE + "/sessions/export"))
+        .andExpect(status().isOk())
+        .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+            .header().string("Content-Type", org.hamcrest.Matchers.startsWith("application/x-ndjson")))
+        .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+            .header().string("Content-Disposition",
+                "attachment; filename=\"sessions-" + CONTAINER + "-" + PROFILE + ".ndjson\""))
+        .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+            .content().string(org.hamcrest.Matchers.endsWith("\"complete\":true}\n")));
+    org.mockito.Mockito.verify(profiles, org.mockito.Mockito.never())
+        .readSessionMessages(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString(),
+            org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString());
+  }
+
+  @Test
+  void anExportThatCannotStartIsAnOrdinaryErrorNotAnEmptyDownload() throws Exception {
+    hostIsConnected(hosts);
+    // the counts are taken before a byte is written, so the status can still say what is wrong
+    when(profiles.sessionCounts(HOST, CONTAINER, PROFILE)).thenThrow(
+        new io.hermes.missioncontrol.errors.UpstreamUnavailableException("count sessions timed out"));
+
+    mvc.perform(get(BASE + "/sessions/export"))
+        .andExpect(status().isServiceUnavailable())
+        .andExpect(jsonPath("$.error").value("count sessions timed out"));
   }
 
   @Test

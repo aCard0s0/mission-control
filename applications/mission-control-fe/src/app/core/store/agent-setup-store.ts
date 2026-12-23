@@ -1,5 +1,5 @@
 import { inject, Injectable, signal } from '@angular/core';
-import { AgentSetup, AuthProvider, ChatMessage, SessionInfo } from '../models';
+import { AgentSetup, AuthProvider, ChatMessage, SessionPage } from '../models';
 import { AgentStore } from './agent-store';
 import { ContainerStore } from './container-store';
 import { StoreContext } from './store-context';
@@ -108,12 +108,16 @@ export class AgentSetupStore {
       .catch(() => []);
   }
 
-  /** Lists this agent's recorded sessions. */
-  sessions(agentId: string): Promise<SessionInfo[] | null> {
+  /** One page of this agent's recorded sessions, newest first, starting `offset` rows in. */
+  sessions(agentId: string, offset = 0): Promise<SessionPage | null> {
     const resolved = this.agents.resolve(agentId);
     if (!resolved) return Promise.resolve(null);
-    return this.ctx.api.agents.sessions(resolved.ref)
-      .then(list => list.map(toSessionInfo))
+    return this.ctx.api.agents.sessions(resolved.ref, offset)
+      .then(page => {
+        const sessions = (page.sessions ?? []).map(toSessionInfo);
+        // a server that sent no count is treated as having sent everything it has
+        return { sessions, total: page.total ?? offset + sessions.length, archived: page.archived ?? 0 };
+      })
       .catch(e => { this.ctx.toastFailure('sessions load', e); return null; });
   }
 

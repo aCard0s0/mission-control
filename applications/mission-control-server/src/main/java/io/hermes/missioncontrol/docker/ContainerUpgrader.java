@@ -177,8 +177,11 @@ public class ContainerUpgrader {
       images.pull(host, repository, tag);
       targetImageId = ImageStore.imageIdOf(client, image);
     }
-    log.info("upgrading {} on {}: {} -> {}, container {}",
-        spec.name(), host.id(), spec.tag(), tag, shortId(spec.id()));
+    // the image ids beside the tags: a floating tag moves under its own name, and
+    // "latest -> latest" on its own does not say whether anything changed
+    log.info("upgrading {} on {}: {} ({}) -> {} ({}), container {}",
+        spec.name(), host.id(), spec.tag(), shortImage(spec.imageId()), tag,
+        shortImage(targetImageId), shortId(spec.id()));
     if (tag.equals(spec.tag()) && targetImageId != null && targetImageId.equals(spec.imageId())
         && access.isEmpty()) {
       throw new ResourceConflictException("already running " + tag);
@@ -190,50 +193,64 @@ public class ContainerUpgrader {
 
     String newContainerId = null;
     UpgradeResult result;
+    // from before the rename until the parked original is gone or put back: the listing hides
+    // a parked name either way, and only warns about one nobody is working on
+    ParkedContainerName.park(parkedName);
     try {
-      // inside the rollback guard: the container is already stopped by this point, so a
-      // rename that fails (a leftover name from an earlier crashed upgrade, a daemon blip)
-      // would otherwise leave the Agent down with nothing putting it back
-      client.renameContainerCmd(spec.id()).withName(parkedName).exec();
+      try {
+        // inside the rollback guard: the container is already stopped by this point, so a
+        // rename that fails (a leftover name from an earlier crashed upgrade, a daemon blip)
+        // would otherwise leave the Agent down with nothing putting it back
+        client.renameContainerCmd(spec.id()).withName(parkedName).exec();
 
-      newContainerId = createReplacement(client, spec, image, access);
+        newContainerId = createReplacement(client, spec, image, access);
 
-      for (var network : spec.extraNetworks().entrySet()) {
-        networks.connect(host, newContainerId, network.getKey(), network.getValue());
+        for (var network : spec.extraNetworks().entrySet()) {
+          networks.connect(host, newContainerId, network.getKey(), network.getValue());
+        }
+
+        if (!spec.wasRunning()) {
+          // a container someone deliberately parked comes back parked
+          result = new UpgradeResult(spec.id(), newContainerId, spec.tag(), tag, false);
+        } else {
+          client.startContainerCmd(newContainerId).exec();
+          // no seed profiles: they already exist in the reattached volume, and the
+          // mc.profiles label is a stale record of the original deploy
+          readiness.validate(host, client, newContainerId, List.of());
+          result = new UpgradeResult(spec.id(), newContainerId, spec.tag(), tag, true);
+        }
+      } catch (RuntimeException failure) {
+        rollback(client, spec, newContainerId, failure);
+        throw failure;
       }
 
-      if (!spec.wasRunning()) {
-        // a container someone deliberately parked comes back parked
-        result = new UpgradeResult(spec.id(), newContainerId, spec.tag(), tag, false);
-      } else {
-        client.startContainerCmd(newContainerId).exec();
-        // no seed profiles: they already exist in the reattached volume, and the
-        // mc.profiles label is a stale record of the original deploy
-        readiness.validate(host, client, newContainerId, List.of());
-        result = new UpgradeResult(spec.id(), newContainerId, spec.tag(), tag, true);
+      // Outside the guard: the replacement is created, started and validated, so the upgrade
+      // has succeeded. Removing the parked original is cleanup — if it fails transiently,
+      // rolling back would destroy a working new container and restart the old image.
+      try {
+        client.removeContainerCmd(spec.id()).withForce(true).exec();
+      } catch (RuntimeException leftover) {
+        log.warn("upgraded {} but could not remove the parked container {}: {}",
+            spec.name(), parkedName, leftover.getMessage());
       }
-    } catch (RuntimeException failure) {
-      rollback(client, spec, newContainerId, failure);
-      throw failure;
+    } finally {
+      ParkedContainerName.release(parkedName);
     }
-
-    // Outside the guard: the replacement is created, started and validated, so the upgrade
-    // has succeeded. Removing the parked original is cleanup — if it fails transiently,
-    // rolling back would destroy a working new container and restart the old image.
-    try {
-      client.removeContainerCmd(spec.id()).withForce(true).exec();
-    } catch (RuntimeException leftover) {
-      log.warn("upgraded {} but could not remove the parked container {}: {}",
-          spec.name(), parkedName, leftover.getMessage());
-    }
-    log.info("upgraded {} {} -> {} on {} — container {} -> {}, {}{}",
-        spec.name(), spec.tag(), tag, host.id(), shortId(spec.id()), shortId(newContainerId),
+    log.info("upgraded {} {} ({}) -> {} ({}) on {} — container {} -> {}, {}{}",
+        spec.name(), spec.tag(), shortImage(spec.imageId()), tag, shortImage(targetImageId),
+        host.id(), shortId(spec.id()), shortId(newContainerId),
         result.running() ? "running" : "left stopped",
         access.isEmpty() ? "" : ", " + access.ports().size() + " port(s), " + access.env().size()
             + " variable(s), " + access.mounts().size() + " mount(s) added");
     return result;
   }
 
+  /** An image id as a log line has room for: the first 12 hex digits, without the algorithm. */
+  static String shortImage(String imageId) {
+    if (imageId == null) return "?";
+    String hex = imageId.startsWith("sha256:") ? imageId.substring(7) : imageId;
+    return hex.substring(0, Math.min(12, hex.length()));
+  }
 
   private static void stopBeforeReplace(DockerClient client, ManagedContainerSpec spec) {
     try {

@@ -36,6 +36,18 @@ describe('Confirm', () => {
     expect(el(fixture).querySelector('.modal')).toBeNull();
   });
 
+  it('runs an extra action without answering the question', async () => {
+    let ran = 0;
+    confirm.ask({ title: 'delete container', message: 'x', extra: { label: 'download sessions', run: () => ran++ } });
+    await settle(fixture);
+
+    press(fixture, 'download sessions');
+    await settle(fixture);
+
+    expect(ran).toBe(1);
+    expect(el(fixture).querySelector('.modal')).not.toBeNull();
+  });
+
   it('resolves false on cancel, and on the backdrop', async () => {
     const first = confirm.ask({ title: 'delete', message: 'x' });
     await settle(fixture);

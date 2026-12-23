@@ -78,6 +78,23 @@ class AgentsControllerTest {
   }
 
   @Test
+  void aContainerWideSessionExportCoversEveryProfileAndIsNotReadAsAProfileRoute() throws Exception {
+    hostIsConnected();
+    // a null profile name is "all of them" — the thing to take before deleting the container
+    when(profiles.sessionCounts(HOST, CONTAINER, null))
+        .thenReturn(java.util.Map.of("default", 3, "ops", 9));
+
+    mvc.perform(get("/api/agents/" + HOST.id() + "/" + CONTAINER + "/sessions/export"))
+        .andExpect(status().isOk())
+        .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+            .header().string("Content-Disposition",
+                "attachment; filename=\"sessions-" + CONTAINER + "-all.ndjson\""));
+
+    verify(profiles).exportSessions(eq(HOST), eq(CONTAINER),
+        eq(java.util.Map.of("default", 3, "ops", 9)), any());
+  }
+
+  @Test
   void aDisconnectedHostShortCircuitsBeforeTouchingTheContainer() throws Exception {
     hostIsDown();
 

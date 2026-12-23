@@ -50,7 +50,7 @@ const storeStub = (profile: AgentProfile | null) => {
       setup: vi.fn().mockResolvedValue(null),
       setEnv: vi.fn().mockResolvedValue(null),
       initEnv: vi.fn().mockResolvedValue(null),
-      sessions: vi.fn().mockResolvedValue([session]),
+      sessions: vi.fn().mockResolvedValue({ sessions: [session], total: 1, archived: 0 }),
       sessionMessages: vi.fn().mockResolvedValue(messages),
       deleteSession: vi.fn().mockResolvedValue(undefined),
     },
@@ -364,7 +364,7 @@ describe('AgentDetailPage sessions', () => {
 
   it('says so when the profile has no recorded sessions', async () => {
     const store = storeStub(agent());
-    store.setup.sessions.mockResolvedValue([]);
+    store.setup.sessions.mockResolvedValue({ sessions: [], total: 0, archived: 0 });
     const { fixture } = render(store);
 
     openTab(fixture, 'sessions');
@@ -382,6 +382,30 @@ describe('AgentDetailPage sessions', () => {
     await settle(fixture);
 
     expect(text(fixture)).toContain('No sessions recorded for this agent.');
+  });
+
+  it('says how many sessions there are beyond the page, and loads the older ones on demand', async () => {
+    // 200 rows with no count read as "that is all of them" — which is how a backup of a
+    // profile with a long history came out short without anything saying so
+    const store = storeStub(agent());
+    const older = { ...session, id: 'sess-older', title: 'Older run' };
+    store.setup.sessions
+      .mockResolvedValueOnce({ sessions: [session], total: 2, archived: 3 })
+      .mockResolvedValueOnce({ sessions: [older], total: 2, archived: 3 });
+    const { fixture } = render(store);
+
+    openTab(fixture, 'sessions');
+    await settle(fixture);
+    expect(text(fixture)).toContain('1 of 2');
+    expect(text(fixture)).toContain('3 archived not listed');
+
+    press(fixture, 'load older sessions');
+    await settle(fixture);
+
+    expect(store.setup.sessions).toHaveBeenLastCalledWith('a-atlas', 1);
+    expect(text(fixture)).toContain('Older run');
+    expect(text(fixture)).toContain('2 of 2');
+    expect(text(fixture)).not.toContain('load older sessions');
   });
 
   it('reads the listing once per visit to the tab, and again on demand', async () => {

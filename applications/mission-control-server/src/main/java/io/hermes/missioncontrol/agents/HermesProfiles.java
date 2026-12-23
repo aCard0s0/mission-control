@@ -10,7 +10,7 @@ import io.hermes.missioncontrol.agents.api.ContainerActivityDto;
 import io.hermes.missioncontrol.agents.api.GatewayDto;
 import io.hermes.missioncontrol.agents.api.IntegrationDto;
 import io.hermes.missioncontrol.agents.api.McpTestResult;
-import io.hermes.missioncontrol.agents.api.SessionDto;
+import io.hermes.missioncontrol.agents.api.SessionPageDto;
 import io.hermes.missioncontrol.agents.api.SkillContentDto;
 import io.hermes.missioncontrol.agents.api.SkillDto;
 import io.hermes.missioncontrol.agents.api.SkillFilesDto;
@@ -484,8 +484,9 @@ public class HermesProfiles implements ContainerWork {
 
   // ── sessions ───────────────────────────────────────────────────────────────
 
-  public List<SessionDto> listSessions(DockerHostRef host, String containerId, String profileName) {
-    return sessions.list(host, containerId, profileName);
+  public SessionPageDto listSessions(
+      DockerHostRef host, String containerId, String profileName, int limit, int offset) {
+    return sessions.list(host, containerId, profileName, limit, offset);
   }
 
   /** Returns the chat history (messages) for a session as a JSON array string. */
@@ -497,5 +498,25 @@ public class HermesProfiles implements ContainerWork {
   public void deleteSession(
       DockerHostRef host, String containerId, String profileName, String sessionId) {
     sessions.delete(host, containerId, profileName, sessionId);
+  }
+
+  /**
+   * How many sessions an export of these profiles will carry, archived ones included — every
+   * profile in the container when {@code profileName} is null. Insertion-ordered, because it
+   * is also the order the export writes them in.
+   */
+  public Map<String, Integer> sessionCounts(
+      DockerHostRef host, String containerId, String profileName) {
+    List<String> names = profileName == null
+        ? inventory.names(host, containerId) : List.of(profileName);
+    Map<String, Integer> counts = new java.util.LinkedHashMap<>();
+    for (String name : names) counts.put(name, sessions.count(host, containerId, name));
+    return counts;
+  }
+
+  /** Streams those sessions as NDJSON — see {@link HermesSessions#export}. */
+  public void exportSessions(DockerHostRef host, String containerId,
+      Map<String, Integer> expected, java.io.OutputStream out) throws java.io.IOException {
+    sessions.export(host, containerId, expected, out);
   }
 }

@@ -42,8 +42,17 @@ import org.springframework.stereotype.Service;
 @Service
 public class CredentialService {
 
+  /** A saved value and the credential it came from, so a rejection can be laid at its door. */
+  public record SavedKey(String credentialId, String value) {}
+
   private final CredentialRepository repository;
   private final SecretsAtRest secrets;
+  /**
+   * "credentialId/KEY" → what a provider said against it. In memory on purpose: it is a
+   * finding about the outside world, re-established by the next refresh a minute after boot,
+   * and a stored copy would outlive the key being fixed at the provider's end.
+   */
+  private final Map<String, String> problems = new java.util.concurrent.ConcurrentHashMap<>();
 
   public CredentialService(CredentialRepository repository, SecretsAtRest secrets) {
     this.repository = repository;
@@ -68,6 +77,7 @@ public class CredentialService {
     Credential existing = require(id);
     Credential updated = build(id, request, existing, existing.createdAt(), System.currentTimeMillis());
     repository.update(updated);
+    forgetProblems(id);   // the entry may be a new key; the old one's verdict is not its verdict
     return toDto(updated);
   }
 
@@ -75,6 +85,20 @@ public class CredentialService {
    *  written — see the note on {@link Credential} for why that is the whole design. */
   public void delete(String id) {
     repository.delete(id);
+    forgetProblems(id);
+  }
+
+  /**
+   * Records what a provider said against one entry, or clears it with {@code null} once the
+   * same entry has worked. Never the value — the text is shown on the Credentials page.
+   */
+  public void reportProblem(String id, String key, String problem) {
+    if (problem == null) problems.remove(id + "/" + key);
+    else problems.put(id + "/" + key, problem);
+  }
+
+  private void forgetProblems(String id) {
+    problems.keySet().removeIf(entry -> entry.startsWith(id + "/"));
   }
 
   // ── the boundary ───────────────────────────────────────────────────────────
@@ -121,11 +145,12 @@ public class CredentialService {
   private CredentialDto toDto(Credential credential) {
     List<CredentialEntryDto> entries = credential.entries().stream().map(entry -> {
       if (!entry.secret()) {
-        return new CredentialEntryDto(entry.key(), entry.value(), false, true, true);
+        return new CredentialEntryDto(entry.key(), entry.value(), false, true, true, null);
       }
       boolean set = entry.value() != null && !entry.value().isBlank();
       return new CredentialEntryDto(
-          entry.key(), null, true, set, set && secrets.isRecoverable(entry.value()));
+          entry.key(), null, true, set, set && secrets.isRecoverable(entry.value()),
+          problems.get(credential.id() + "/" + entry.key()));
     }).toList();
     return new CredentialDto(credential.id(), credential.name(), credential.description(),
         entries, credential.createdAt(), credential.updatedAt());
@@ -155,12 +180,14 @@ public class CredentialService {
    * refresh reads a keyed provider's list with whichever saved key fits, and any working one
    * will do. The value goes to the provider's own API, never back to a browser.
    */
-  public Optional<String> anyValueFor(String key) {
+  public Optional<SavedKey> anySavedKeyFor(String key) {
     for (Credential credential : repository.findAll()) {
       for (CredentialEntry entry : credential.entries()) {
         if (!entry.key().equals(key) || entry.value() == null || entry.value().isBlank()) continue;
-        if (!entry.secret()) return Optional.of(entry.value());
-        if (secrets.isRecoverable(entry.value())) return Optional.of(secrets.open(entry.value()));
+        if (!entry.secret()) return Optional.of(new SavedKey(credential.id(), entry.value()));
+        if (secrets.isRecoverable(entry.value())) {
+          return Optional.of(new SavedKey(credential.id(), secrets.open(entry.value())));
+        }
       }
     }
     return Optional.empty();

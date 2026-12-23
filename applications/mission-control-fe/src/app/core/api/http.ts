@@ -21,6 +21,16 @@ export class ApiHttp {
   }
 
   async req<T>(path: string, init?: RequestInit, timeoutMs = 15_000): Promise<T> {
+    const text = await (await this.send(path, init, timeoutMs)).text();
+    return (text ? JSON.parse(text) : undefined) as T;
+  }
+
+  /** A GET whose body is a file to save rather than JSON to parse — a session export. */
+  async blob(path: string, timeoutMs: number): Promise<Blob> {
+    return (await this.send(path, undefined, timeoutMs)).blob();
+  }
+
+  private async send(path: string, init: RequestInit | undefined, timeoutMs: number): Promise<Response> {
     if (signInRequired()) throw new Error('sign in required');
     const token = accessToken();
     const res = await fetch(this.base + path, {
@@ -42,8 +52,7 @@ export class ApiHttp {
       } catch { /* non-json error body */ }
       throw new Error(detail);
     }
-    const text = await res.text();
-    return (text ? JSON.parse(text) : undefined) as T;
+    return res;
   }
 
   /** Whether the backend takes `token`. Throws when it could not be asked, which is not a no. */

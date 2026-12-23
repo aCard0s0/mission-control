@@ -3,8 +3,10 @@ package io.hermes.missioncontrol.agents;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.hermes.missioncontrol.agents.api.SessionDto;
+import io.hermes.missioncontrol.agents.api.SessionPageDto;
 import io.hermes.missioncontrol.docker.DockerExecService.ExecResult;
 import io.hermes.missioncontrol.docker.DockerHostRef;
+import io.hermes.missioncontrol.errors.UpstreamUnavailableException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -37,31 +39,181 @@ class HermesSessions {
     this.objectMapper = objectMapper;
   }
 
-  List<SessionDto> list(DockerHostRef host, String containerId, String profileName) {
+  /** What one request may ask for; a page this size is a few hundred KB of JSON over exec. */
+  static final int MAX_LIMIT = 500;
+
+  SessionPageDto list(
+      DockerHostRef host, String containerId, String profileName, int limit, int offset) {
+    if (limit < 1 || limit > MAX_LIMIT) {
+      throw new IllegalArgumentException("limit must be between 1 and " + MAX_LIMIT);
+    }
+    if (offset < 0) throw new IllegalArgumentException("offset must not be negative");
     String db = ProfilePaths.stateDb(profileName);
-    if (!files.fileExists(host, containerId, db)) return List.of();
+    if (!files.fileExists(host, containerId, db)) {
+      return new SessionPageDto(List.of(), 0, 0, limit, offset);
+    }
     // Same error rules as readMessages below, for the same store: a schema mismatch (an
     // older/newer hermes) degrades to an empty listing, but a locked or corrupt database
     // raises — a bare `except: print('[]')` here made a corrupt store read as "no sessions"
     // while opening any one of them still failed, two answers about one file.
+    //
+    // The page bounds are argv and bound parameters like every other value here, and `id`
+    // breaks ties in the ordering: two sessions started in the same second would otherwise
+    // be free to swap places between one page and the next.
     String py = """
         import sqlite3, json, sys
-        db = sys.argv[1]
+        db, limit, offset = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
         con = sqlite3.connect('file:%s?mode=ro' % db, uri=True)
         con.row_factory = sqlite3.Row
         try:
+            total = con.execute("SELECT COUNT(*) FROM sessions WHERE archived=0").fetchone()[0]
+            everything = con.execute("SELECT COUNT(*) FROM sessions").fetchone()[0]
             rows = con.execute(
                 "SELECT id, source, title, started_at, ended_at, message_count "
-                "FROM sessions WHERE archived=0 ORDER BY started_at DESC LIMIT 200").fetchall()
+                "FROM sessions WHERE archived=0 ORDER BY started_at DESC, id LIMIT ? OFFSET ?",
+                (limit, offset)).fetchall()
         except sqlite3.OperationalError as e:
             msg = str(e).lower()
             if 'locked' in msg or 'malformed' in msg or 'corrupt' in msg:
                 raise
-            print('[]'); sys.exit(0)
-        print(json.dumps([dict(r) for r in rows]))
+            print('{"total":0,"archived":0,"rows":[]}'); sys.exit(0)
+        print(json.dumps({'total': total, 'archived': everything - total,
+                          'rows': [dict(r) for r in rows]}))
         """;
-    ExecResult r = files.exec(host, containerId, List.of("python3", "-c", py, db));
-    return parseSessionRows(r.stdout());
+    ExecResult r = HermesContainerFiles.naming("list sessions (profile " + profileName + ")",
+        () -> files.exec(host, containerId, List.of(
+            "python3", "-c", py, db, String.valueOf(limit), String.valueOf(offset))));
+    return parseSessionPage(r.stdout(), limit, offset);
+  }
+
+  /** Sessions fetched per exec during an export: bounds the output one exec holds in memory. */
+  // ponytail: bounded by count, not bytes — one session with a very large history is still
+  // buffered whole. Page by accumulated size if a single conversation ever outgrows the heap.
+  static final int EXPORT_PAGE = 50;
+
+  /**
+   * Every session in the store, archived ones included — the number an export promises.
+   * Zero for a profile with no store yet.
+   */
+  int count(DockerHostRef host, String containerId, String profileName) {
+    String db = ProfilePaths.stateDb(profileName);
+    if (!files.fileExists(host, containerId, db)) return 0;
+    String py = """
+        import sqlite3, sys
+        con = sqlite3.connect('file:%s?mode=ro' % sys.argv[1], uri=True)
+        print(con.execute("SELECT COUNT(*) FROM sessions").fetchone()[0])
+        """;
+    ExecResult r = HermesContainerFiles.naming("count sessions (profile " + profileName + ")",
+        () -> files.exec(host, containerId, List.of("python3", "-c", py, db)));
+    try {
+      return Integer.parseInt(r.stdout().trim());
+    } catch (NumberFormatException e) {
+      throw new UpstreamUnavailableException(
+          "count sessions (profile " + profileName + ") answered with something that is not a count");
+    }
+  }
+
+  /**
+   * Writes every session of each named profile to {@code out} as NDJSON, for a backup.
+   *
+   * <p>Everything, deliberately: archived sessions, inactive messages and every column either
+   * table has ({@code SELECT *}), with none of the caps the dashboard's own reads apply. The
+   * listing hides archived rows and a conversation view stops at 4000 messages — fine for a
+   * screen, and exactly what made it impossible to prove a backup complete before deleting
+   * the container it came from.
+   *
+   * <p>The stream brackets itself so its reader can tell: a first line saying how many
+   * sessions to expect, one line per session, and a last line that is {@code "type":"end"}
+   * only if every page was read. A failure part-way cannot change a status that has already
+   * been sent, so it is written as a {@code "type":"error"} line instead and no end follows.
+   *
+   * <p>Paged by {@code rowid}, not by offset: a session recorded while the export runs lands
+   * after the cursor and is picked up, rather than shifting every later row by one.
+   *
+   * @param expected profile → session count, from {@link #count} — taken before the first
+   *     byte is written so that an unreachable container is still an ordinary error response
+   */
+  void export(DockerHostRef host, String containerId, Map<String, Integer> expected,
+      java.io.OutputStream out) throws java.io.IOException {
+    int promised = expected.values().stream().mapToInt(Integer::intValue).sum();
+    writeLine(out, objectMapper.writeValueAsString(Map.of(
+        "type", "export",
+        "exportedAt", java.time.Instant.now().toString(),
+        "profiles", expected,
+        "sessions", promised)));
+    // counted where each line is written, not returned per profile: a profile that fails on
+    // its third page has still written two, and the error line has to say so
+    int[] written = {0};
+    try {
+      for (String profileName : expected.keySet()) {
+        exportProfile(host, containerId, profileName, out, written);
+      }
+    } catch (RuntimeException e) {
+      log.warn("session export from {} stopped after {} of {} sessions: {}",
+          io.hermes.missioncontrol.docker.ContainerIds.shortId(containerId), written[0], promised,
+          e.getMessage());
+      writeLine(out, objectMapper.writeValueAsString(Map.of(
+          "type", "error",
+          "error", io.hermes.missioncontrol.errors.ApiErrors.brief(e.getMessage()),
+          "sessions", written[0])));
+      return;
+    }
+    writeLine(out, objectMapper.writeValueAsString(Map.of(
+        "type", "end", "sessions", written[0], "complete", true)));
+  }
+
+  private void exportProfile(DockerHostRef host, String containerId, String profileName,
+      java.io.OutputStream out, int[] written) throws java.io.IOException {
+    String db = ProfilePaths.stateDb(profileName);
+    if (!files.fileExists(host, containerId, db)) return;
+    // No degraded path here, unlike the two reads below: a schema this cannot read must stop
+    // the export, because a backup that silently skips what it could not read is the failure
+    // this exists to prevent. Bytes become hex so that every row is JSON whatever it holds.
+    String py = """
+        import sqlite3, json, sys
+        db, profile, limit, after = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
+        con = sqlite3.connect('file:%s?mode=ro' % db, uri=True)
+        con.row_factory = sqlite3.Row
+        def plain(row):
+            return {k: (row[k].hex() if isinstance(row[k], (bytes, bytearray)) else row[k])
+                    for k in row.keys()}
+        last = None
+        for r in con.execute(
+                "SELECT rowid AS mc_rowid, * FROM sessions WHERE rowid > ? ORDER BY rowid LIMIT ?",
+                (after, limit)).fetchall():
+            session = plain(r)
+            last = session.pop('mc_rowid')
+            messages = [plain(m) for m in con.execute(
+                "SELECT * FROM messages WHERE session_id=? ORDER BY rowid", (r['id'],))]
+            print(json.dumps({'type': 'session', 'profile': profile,
+                              'session': session, 'messages': messages}))
+        print(json.dumps({'next': last}))
+        """;
+    long after = 0;
+    while (true) {
+      String cursor = String.valueOf(after);
+      ExecResult r = HermesContainerFiles.naming("export sessions (profile " + profileName + ")",
+          () -> files.exec(host, containerId, List.of("python3", "-c", py, db, profileName,
+              String.valueOf(EXPORT_PAGE), cursor)));
+      List<String> lines = r.stdout().lines().filter(line -> !line.isBlank()).toList();
+      if (lines.isEmpty()) {
+        throw new UpstreamUnavailableException(
+            "export sessions (profile " + profileName + ") answered with nothing");
+      }
+      for (String session : lines.subList(0, lines.size() - 1)) {
+        writeLine(out, session);
+        written[0]++;
+      }
+      var next = objectMapper.readTree(lines.getLast()).path("next");
+      if (!next.isNumber()) return;   // a page with no sessions: the cursor is past the end
+      after = next.asLong();
+    }
+  }
+
+  private static void writeLine(java.io.OutputStream out, String line) throws java.io.IOException {
+    out.write(line.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    out.write('\n');
+    out.flush();   // a page at a time reaches the client, so a long export shows progress
   }
 
   /** Returns the chat history (messages) for a session as a JSON array string. */
@@ -96,7 +248,8 @@ class HermesSessions {
                 'ts': int((r['timestamp'] or 0) * 1000)} for r in rows]
         print(json.dumps(out))
         """;
-    ExecResult r = files.exec(host, containerId, List.of("python3", "-c", py, db, sessionId));
+    ExecResult r = HermesContainerFiles.naming("read session (profile " + profileName + ")",
+        () -> files.exec(host, containerId, List.of("python3", "-c", py, db, sessionId)));
     String out = r.stdout().trim();
     return out.isEmpty() ? "[]" : out;
   }
@@ -116,7 +269,8 @@ class HermesSessions {
         con.execute('DELETE FROM sessions WHERE id=?', (sid,))
         con.commit(); con.close()
         """;
-    files.exec(host, containerId, List.of("python3", "-c", py, db, sessionId));   // check=true surfaces errors
+    HermesContainerFiles.naming("delete session (profile " + profileName + ")",   // check=true surfaces errors
+        () -> files.exec(host, containerId, List.of("python3", "-c", py, db, sessionId)));
   }
 
   private static void requireSessionId(String sessionId) {
@@ -125,27 +279,31 @@ class HermesSessions {
     }
   }
 
-  private List<SessionDto> parseSessionRows(String json) {
+  private SessionPageDto parseSessionPage(String json, int limit, int offset) {
     try {
-      List<Map<String, Object>> rows = objectMapper.readValue(json, new TypeReference<>() {});
+      Map<String, Object> page = objectMapper.readValue(json, new TypeReference<>() {});
       List<SessionDto> out = new ArrayList<>();
-      for (Map<String, Object> row : rows) {
-        String id = YamlValues.stringValue(row.get("id"));
-        if (id.isBlank()) continue;
-        String title = YamlValues.stringValue(row.get("title"));
-        if (title.isBlank()) title = "(untitled session)";
-        String platform = YamlValues.stringValue(row.get("source"));
-        if (platform.isBlank()) platform = ProfilePaths.PLATFORM_CLI;
-        long startedAt = (long) (YamlValues.toDouble(row.get("started_at")) * 1000);
-        int messages = (int) YamlValues.toDouble(row.get("message_count"));
-        String status = row.get("ended_at") == null ? "open" : "closed";
-        out.add(new SessionDto(id, title, platform, startedAt, messages, status));
+      if (page.get("rows") instanceof List<?> rows) {
+        for (Object each : rows) {
+          if (!(each instanceof Map<?, ?> row)) continue;
+          String id = YamlValues.stringValue(row.get("id"));
+          if (id.isBlank()) continue;
+          String title = YamlValues.stringValue(row.get("title"));
+          if (title.isBlank()) title = "(untitled session)";
+          String platform = YamlValues.stringValue(row.get("source"));
+          if (platform.isBlank()) platform = ProfilePaths.PLATFORM_CLI;
+          long startedAt = (long) (YamlValues.toDouble(row.get("started_at")) * 1000);
+          int messages = (int) YamlValues.toDouble(row.get("message_count"));
+          String status = row.get("ended_at") == null ? "open" : "closed";
+          out.add(new SessionDto(id, title, platform, startedAt, messages, status));
+        }
       }
-      return out;
+      return new SessionPageDto(out, (int) YamlValues.toDouble(page.get("total")),
+          (int) YamlValues.toDouble(page.get("archived")), limit, offset);
     } catch (Exception e) {
       // an empty session list and an unreadable one look identical to the operator
       log.warn("could not parse the session rows returned by the profile state db: {}", e.toString());
-      return List.of();
+      return new SessionPageDto(List.of(), 0, 0, limit, offset);
     }
   }
 }

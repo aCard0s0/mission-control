@@ -40,6 +40,56 @@ class ApiExceptionHandlerTest {
   }
 
   @Test
+  void anUnsupportedMethodIsA405ThatNamesTheRouteInTheLog() throws Exception {
+    var appender = new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
+    var logger = (ch.qos.logback.classic.Logger)
+        org.slf4j.LoggerFactory.getLogger(ApiExceptionHandler.class);
+    appender.start();
+    logger.addAppender(appender);
+    try {
+      mvc.perform(get("/boom/post-only").queryParam("token", "not-for-the-log"))
+          .andExpect(status().isMethodNotAllowed())
+          .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+              .header().string("Allow", "POST"))
+          .andExpect(jsonPath("$.error").value("GET is not supported on /boom/post-only"));
+    } finally {
+      logger.detachAppender(appender);
+    }
+    org.junit.jupiter.api.Assertions.assertEquals(1, appender.list.size());
+    String line = appender.list.get(0).getFormattedMessage();
+    org.junit.jupiter.api.Assertions.assertEquals(
+        "GET /boom/post-only is not supported (allowed: POST)", line);
+  }
+
+  @Test
+  void aGetOnTheMcpEndpointIsTheDocumented405AndNotAWarning() throws Exception {
+    MockMvc mcp = MockMvcBuilders.standaloneSetup(new McpShaped())
+        .setControllerAdvice(new ApiExceptionHandler())
+        .build();
+    var appender = new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
+    var logger = (ch.qos.logback.classic.Logger)
+        org.slf4j.LoggerFactory.getLogger(ApiExceptionHandler.class);
+    appender.start();
+    logger.addAppender(appender);
+    try {
+      mcp.perform(get("/mcp")).andExpect(status().isMethodNotAllowed());
+      mcp.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/mcp"))
+          .andExpect(status().isMethodNotAllowed());
+    } finally {
+      logger.detachAppender(appender);
+    }
+    org.junit.jupiter.api.Assertions.assertTrue(appender.list.stream()
+        .noneMatch(event -> event.getLevel().isGreaterOrEqual(ch.qos.logback.classic.Level.INFO)),
+        "the documented 405 was logged above debug");
+  }
+
+  @RestController
+  static class McpShaped {
+    @org.springframework.web.bind.annotation.PostMapping("/mcp")
+    void handle() {}
+  }
+
+  @Test
   void illegalArgumentIsABadRequest() throws Exception {
     mvc.perform(get("/boom/illegal-argument"))
         .andExpect(status().isBadRequest())
@@ -160,6 +210,9 @@ class ApiExceptionHandlerTest {
   @RestController
   @RequestMapping("/boom")
   static class ThrowingController {
+
+    @org.springframework.web.bind.annotation.PostMapping("/post-only")
+    void postOnly() {}
 
     @RequestMapping("/illegal-argument")
     void illegalArgument() {

@@ -91,8 +91,9 @@ class ModelCatalogRefreshTest {
   void aKeyedProviderIsReadWithASavedCredentialsKey_andSkippedWithoutOne() {
     // the operator saved an OpenAI key on the Credentials page; that is a key this job may
     // borrow, so OpenAI's list stops being the one this app shipped with
-    when(credentials.anyValueFor("OPENAI_API_KEY")).thenReturn(Optional.of("sk-saved"));
-    when(credentials.anyValueFor("ANTHROPIC_API_KEY")).thenReturn(Optional.empty());
+    when(credentials.anySavedKeyFor("OPENAI_API_KEY"))
+        .thenReturn(Optional.of(new CredentialService.SavedKey("cr-openai", "sk-saved")));
+    when(credentials.anySavedKeyFor("ANTHROPIC_API_KEY")).thenReturn(Optional.empty());
     ModelCatalogService service = serviceAnswering(r -> models("gpt-6", "gpt-5.2"));
 
     assertEquals(List.of("openrouter", "nvidia", "nous", "openai-api"), service.refreshAll());
@@ -107,11 +108,57 @@ class ModelCatalogRefreshTest {
 
   @Test
   void aSavedKeyThatCannotBeOpenedSkipsThatProviderRatherThanFailingTheJob() {
-    when(credentials.anyValueFor("OPENAI_API_KEY"))
+    when(credentials.anySavedKeyFor("OPENAI_API_KEY"))
         .thenThrow(new IllegalStateException("cannot be decrypted (check MC_SECRET_KEY)"));
     ModelCatalogService service = serviceAnswering(r -> models("a/one"));
 
     assertEquals(List.of("openrouter", "nvidia", "nous"), service.refreshAll());
+  }
+
+  @Test
+  void aSavedKeyTheProviderRejectsIsShownOnThatCredential_andLoggedOnceNotEveryRun() {
+    when(credentials.anySavedKeyFor("OPENAI_API_KEY"))
+        .thenReturn(Optional.of(new CredentialService.SavedKey("cr-openai", "sk-revoked")));
+    when(credentials.anySavedKeyFor("ANTHROPIC_API_KEY")).thenReturn(Optional.empty());
+    var openaiStatus = new java.util.concurrent.atomic.AtomicInteger(401);
+    ModelCatalogService service = serviceAnswering(r -> {
+      if (r.uri().getHost().equals("api.openai.com") && openaiStatus.get() != 200) {
+        throw new ModelCatalogService.ProviderHttpException(openaiStatus.get());
+      }
+      return models("a/one");
+    });
+    var appender = new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
+    var logger = (ch.qos.logback.classic.Logger)
+        org.slf4j.LoggerFactory.getLogger(ModelCatalogService.class);
+    appender.start();
+    logger.addAppender(appender);
+    java.util.function.LongSupplier openaiWarnings = () -> appender.list.stream()
+        .filter(e -> e.getLevel() == ch.qos.logback.classic.Level.WARN)
+        .filter(e -> e.getFormattedMessage().contains("openai-api"))
+        .count();
+    try {
+      // the same dead key, twelve hours apart: on the credential both times, in the log once
+      service.refreshAll();
+      service.refreshAll();
+      verify(credentials, org.mockito.Mockito.times(2)).reportProblem(eq("cr-openai"),
+          eq("OPENAI_API_KEY"), org.mockito.ArgumentMatchers.startsWith("rejected by openai-api (HTTP 401)"));
+      assertEquals(1, openaiWarnings.getAsLong());
+      assertTrue(appender.list.stream().noneMatch(e -> e.getFormattedMessage().contains("sk-revoked")));
+
+      // the provider having a bad afternoon is news for the log, and no verdict on the key
+      openaiStatus.set(503);
+      service.refreshAll();
+      assertEquals(2, openaiWarnings.getAsLong());
+      verify(credentials, org.mockito.Mockito.times(2)).reportProblem(anyString(), anyString(),
+          org.mockito.ArgumentMatchers.notNull());
+
+      // and the key working again lifts what was said about it
+      openaiStatus.set(200);
+      service.refreshAll();
+      verify(credentials).reportProblem("cr-openai", "OPENAI_API_KEY", null);
+    } finally {
+      logger.detachAppender(appender);
+    }
   }
 
   @Test

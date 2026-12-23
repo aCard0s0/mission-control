@@ -19,7 +19,7 @@ without a key, so the background job refreshes those only when a saved credentia
 (`models/ModelCatalogService.java:41`, `KEYED_CATALOGS` at `:52`, `savedKeyFor` at `:109`).
 Any list read from a provider — by the job or by a live read an operator's key made possible —
 is stored (`:169`), wins over the curated one and *says so* through `source`, which is how the
-page tells an operator which one they are looking at (`models/ModelCatalogService.java:72`).
+page tells an operator which one they are looking at (`models/ModelCatalogService.java:80`).
 
 ## Shape
 
@@ -30,13 +30,13 @@ to record that only two of them were named in the declarations, which is no long
 
 | Value | Emitted at | Means |
 |---|---|---|
-| `catalog` | `models/ModelCatalogService.java:80` | rows stored in `model_catalog` — by the refresh or an earlier live read |
+| `catalog` | `models/ModelCatalogService.java:88` | rows stored in `model_catalog` — by the refresh or an earlier live read |
 | `config` | `:82`, `:174` | the curated compiled-in list |
 | `live` | `:170` | fetched from the provider just now, with a key |
 
 All three are now named on both sides: the record comment lists them
 (`models/ModelCatalogDto.java:9`) and the frontend union is `'catalog' \| 'config' \| 'live'`
-(`core/api/api-types.ts:504`), with no trailing `\| string` left to let an unnamed value
+(`core/api/api-types.ts:517`), with no trailing `\| string` left to let an unnamed value
 type-check. [docs/api.md](../../../api.md) had it right throughout.
 
 The frontend carries it through as `ModelCatalog` (`core/models.ts`) and shows it as a hint on

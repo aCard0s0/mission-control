@@ -92,7 +92,7 @@ class ModelCatalogControllerTest {
     // the dialog that picked a credential never holds the key, so it sends the id and the
     // server reads the one variable this provider takes — not a key the client names
     when(credentials.valueFor("cred-1", "OPENAI_API_KEY")).thenReturn("sk-from-store");
-    when(catalog.live(anyString(), anyString()))
+    when(catalog.live(anyString(), anyString(), anyString()))
         .thenReturn(new ModelCatalogDto("openai-api", List.of("gpt-6"), "live"));
 
     mvc.perform(post("/api/models/openai-api")
@@ -101,7 +101,8 @@ class ModelCatalogControllerTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.models[0]").value("gpt-6"));
 
-    verify(catalog).live("openai-api", "sk-from-store");
+    // with the id, so a provider rejecting that key can be shown on the credential itself
+    verify(catalog).live("openai-api", "sk-from-store", "cred-1");
   }
 
   @Test

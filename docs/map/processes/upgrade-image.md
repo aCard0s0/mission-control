@@ -30,7 +30,7 @@ Every step exists to make a failure cost nothing:
 
 - **Pull first, before anything stops.** A bad tag or an unreachable registry costs no downtime.
 - **Rename aside, do not remove.** The original is *parked*, and only once the replacement passes
-  readiness is it removed (`docker/ContainerUpgrader.java:199`). Any failure restores it
+  readiness is it removed (`docker/ContainerUpgrader.java:231`). Any failure restores it
   (`:264` — best effort, and it never masks the original cause).
 - **Reattach the volume, never recreate it.** Profiles, souls, memory, skills, sessions and
   credentials carry over. No bootstrap one-shots run: the profiles already exist, and the
