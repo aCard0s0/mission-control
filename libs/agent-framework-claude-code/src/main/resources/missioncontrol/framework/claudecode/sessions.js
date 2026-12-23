@@ -38,7 +38,9 @@ const rows = r => {
   return out;
 };
 
-const last = (all, type, key) => all.findLast(r => r.type === type && r[key])?.[key];
+// a title that is not text is one of tomorrow's records: stepped over, like any other
+const last = (all, type, key) =>
+  all.findLast(r => r.type === type && typeof r[key] === 'string' && r[key])?.[key];
 const summary = s => {
   const all = records(s.ref), said = all.flatMap(rows);
   const title = last(all, 'custom-title', 'customTitle') || last(all, 'ai-title', 'aiTitle')

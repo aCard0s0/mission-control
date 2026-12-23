@@ -61,6 +61,7 @@ class ClaudeCodeSessionsTest {
     transcript("titled", """
         {"type":"user","timestamp":"2026-12-22T10:00:00Z","message":{"role":"user","content":"x"}}
         {"type":"custom-title","customTitle":"Release notes"}
+        {"type":"custom-title","customTitle":{"text":"a shape of tomorrow"}}
         """, 2000);
     transcript("empty", "", 1000);
     container.write(PROJECT + "talk/subagents/agent-1.jsonl", "{}");

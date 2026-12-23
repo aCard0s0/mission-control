@@ -53,7 +53,10 @@ public final class SkillFolder {
     String dir = dir(skillsDir, skillName);
     Map<String, String> files = new LinkedHashMap<>();
     container.readTree(host, containerId, List.of(dir), MAX_FILE_DEPTH, "*")
-        .forEach((path, body) -> files.put(path.substring(dir.length() + 1), body));
+        .forEach((path, body) -> {
+          // a file name with a newline in it — agents write these — reads back as two paths
+          if (path.startsWith(dir + "/")) files.put(path.substring(dir.length() + 1), body);
+        });
     if (!files.containsKey("SKILL.md")) {
       throw new NoSuchElementException("unknown skill: " + skillName);
     }

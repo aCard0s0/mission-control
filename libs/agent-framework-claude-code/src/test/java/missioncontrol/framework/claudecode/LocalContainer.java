@@ -54,7 +54,7 @@ final class LocalContainer implements ContainerExec {
   public ExecResult runAsUser(DockerHostRef host, String containerId, String user,
       List<String> command, String operation, boolean check, boolean sensitive, Duration timeout) {
     try {
-      ExecResult result = "env".equals(command.getFirst()) ? claude(command) : local(command);
+      ExecResult result = "env".equals(command.getFirst()) ? claude(command) : local(command, null);
       if (check && result.exitCode() != 0) {
         throw new IllegalStateException(operation + (sensitive ? "" : ": " + result.stderr()));
       }
@@ -68,15 +68,30 @@ final class LocalContainer implements ContainerExec {
   public ExecResult runAsUser(DockerHostRef host, String containerId, String user,
       List<String> command, String operation, boolean check, boolean sensitive, Duration timeout,
       byte[] stdin) {
-    throw new UnsupportedOperationException();
+    // a body on stdin is a private file: it must never also be an argument
+    if (command.contains(new String(stdin, StandardCharsets.UTF_8))) {
+      throw new AssertionError("a private body travelled as an argument");
+    }
+    try {
+      ExecResult result = local(command, stdin);
+      if (check && result.exitCode() != 0) throw new IllegalStateException(operation);
+      return result;
+    } catch (IOException e) {
+      throw new java.io.UncheckedIOException(e);
+    }
   }
 
-  private ExecResult local(List<String> command) throws IOException {
+  private ExecResult local(List<String> command, byte[] stdin) throws IOException {
     List<String> moved = command.stream()
         .map(arg -> arg.replace(ClaudeCodePaths.DATA_DIR + "/", root + "/data/")).toList();
     Path err = Files.createTempFile("claude-code", ".err");
     try {
       Process process = new ProcessBuilder(moved).redirectError(err.toFile()).start();
+      // left open, as the daemon leaves it: the script has to stop at the byte count by itself
+      if (stdin != null) {
+        process.getOutputStream().write(stdin);
+        process.getOutputStream().flush();
+      }
       String out = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
       return new ExecResult(process.waitFor(), out.replace(root + "/data/", "/data/"),
           Files.readString(err));

@@ -78,7 +78,7 @@ class OpenClawProfilesTest {
     if (!"sh".equals(command.get(0))) return new ExecResult(0, "", "");
     String script = command.get(2);
     StringBuilder out = new StringBuilder();
-    if (script.contains("cat \"$f\" 2>/dev/null")) {
+    if (script.contains("cat \"$f\" 2>/dev/null") && !script.contains("find \"$d\"")) {
       String marker = command.get(4);
       for (String path : command.subList(5, command.size())) {
         out.append(marker).append(path).append('\n').append(files.getOrDefault(path, ""));

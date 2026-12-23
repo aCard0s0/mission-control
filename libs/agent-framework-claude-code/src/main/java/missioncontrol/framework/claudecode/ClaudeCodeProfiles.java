@@ -134,7 +134,23 @@ class ClaudeCodeProfiles implements AgentProfiles {
     Map<String, String> files = container.readFiles(host, containerId, List.of(
         ClaudeCodePaths.settings(dir), ClaudeCodePaths.state(dir), ClaudeCodePaths.instructions(dir),
         ClaudeCodePaths.memory(dir), ClaudeCodePaths.apiKey(dir), ClaudeCodePaths.workingDir(dir)));
-    ObjectNode config = parseSettings(files.get(ClaudeCodePaths.settings(dir)));
+    // Shown, not thrown: the agent writes both files, Claude Code rewrites one as it runs, and
+    // a list that failed on one of them would hide every other agent of the container. A write
+    // still refuses a file it cannot read.
+    ObjectNode config = ClaudeCodeSettings.JSON.createObjectNode();
+    String shownConfig;
+    try {
+      config = parseSettings(files.get(ClaudeCodePaths.settings(dir)));
+      shownConfig = ClaudeCodeSettings.redacted(config);
+    } catch (IllegalStateException unreadable) {
+      shownConfig = unreadable.getMessage();
+    }
+    List<AgentMcpServerDto> mcpServers;
+    try {
+      mcpServers = mcpServers(files.get(ClaudeCodePaths.state(dir)));
+    } catch (IllegalStateException unreadable) {
+      mcpServers = List.of();
+    }
     String workingDir = files.get(ClaudeCodePaths.workingDir(dir)).trim();
     return new AgentProfileDto(
         containerId + "--" + name,
@@ -149,9 +165,9 @@ class ClaudeCodeProfiles implements AgentProfiles {
         workingDir.isEmpty() ? defaultDir : workingDir,
         files.get(ClaudeCodePaths.instructions(dir)),
         files.get(ClaudeCodePaths.memory(dir)),
-        ClaudeCodeSettings.redacted(config),
+        shownConfig,
         skills(host, containerId, dir, config),
-        mcpServers(files.get(ClaudeCodePaths.state(dir))),
+        mcpServers,
         List.of(),
         GatewayDto.unknown(),
         System.currentTimeMillis());

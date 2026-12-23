@@ -66,7 +66,9 @@ public class ContainerFiles {
     return framed(host, containerId, null,
         "marker=\"$1\"; depth=\"$2\"; name=\"$3\"; shift 3; for d in \"$@\"; do"
             + " find \"$d\" -maxdepth \"$depth\" -type f -name \"$name\" 2>/dev/null | sort |"
-            + " while IFS= read -r f; do printf '%s%s\\n' \"$marker\" \"$f\"; cat \"$f\"; done; done",
+            + " while IFS= read -r f; do printf '%s%s\\n' \"$marker\" \"$f\";"
+            // a file can go between the find and the cat — every write here renames a temp file
+            + " cat \"$f\" 2>/dev/null || true; done; done",
         args);
   }
 
@@ -102,10 +104,19 @@ public class ContainerFiles {
     write(host, containerId, path, content, operation, "");
   }
 
-  /** As {@link #writeFile}, readable by the container's agent user alone. */
+  /**
+   * As {@link #writeFile}, readable by the container's agent user alone — and fed over stdin:
+   * what is private is a credential, and an argv word shows in the Docker host's process list
+   * and in the daemon's {@code exec_create} event. {@code head -c} reads exactly the body,
+   * because the exec's stdin is never half-closed.
+   */
   public void writePrivateFile(
       DockerHostRef host, String containerId, String path, String content, String operation) {
-    write(host, containerId, path, content, operation, "umask 077; ");
+    byte[] body = (content == null ? "" : content).getBytes(StandardCharsets.UTF_8);
+    exec.runAsUser(host, containerId, user,
+        List.of("sh", "-c", "umask 077; " + writeScript("head -c \"$2\""), "_", path,
+            String.valueOf(body.length)),
+        operation, true, true, timeout, body);
   }
 
   private void write(DockerHostRef host, String containerId, String path, String content,
@@ -115,9 +126,13 @@ public class ContainerFiles {
       throw new IllegalArgumentException("file is too large to write: " + path);
     }
     runSensitive(host, containerId, List.of("sh", "-c",
-        prelude + "path=\"$1\"; mkdir -p \"$(dirname \"$path\")\"; tmp=\"${path}.mission-control.$$\";"
-            + " printf '%s' \"$2\" > \"$tmp\" && mv -f \"$tmp\" \"$path\"",
-        "_", path, body), operation);
+        prelude + writeScript("printf '%s' \"$2\""), "_", path, body), operation);
+  }
+
+  /** {@code $1} is the path; {@code body} is the command whose output becomes the file. */
+  private static String writeScript(String body) {
+    return "path=\"$1\"; mkdir -p \"$(dirname \"$path\")\"; tmp=\"${path}.mission-control.$$\"; "
+        + body + " > \"$tmp\" && mv -f \"$tmp\" \"$path\"";
   }
 
   public void removeTree(DockerHostRef host, String containerId, String path) {

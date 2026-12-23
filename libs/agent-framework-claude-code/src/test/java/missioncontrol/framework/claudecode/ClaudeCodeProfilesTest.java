@@ -184,6 +184,20 @@ class ClaudeCodeProfilesTest {
   }
 
   @Test
+  void anAgentWhoseFilesCannotBeReadIsStillListedWithTheOthers() throws Exception {
+    container.write(OPS + "/settings.json", "{ broken sk-ant-x");
+    container.write(OPS + "/.claude.json", "{\"mcpServers\":");
+
+    List<AgentProfileDto> listed = profiles.list(HOST, "c1");
+
+    assertEquals(List.of("default", "ops"), listed.stream().map(AgentProfileDto::name).toList());
+    AgentProfileDto ops = listed.getLast();
+    assertTrue(ops.configYaml().contains("not valid JSON"), ops.configYaml());
+    assertFalse(ops.toString().contains("sk-ant-x"), ops.toString());
+    assertEquals(List.of(), ops.mcp());
+  }
+
+  @Test
   void aBlueprintsVariablesGoToTheKeyFileOrTheEnvAndAreShownMasked() throws Exception {
     setup.putEnv(HOST, "c1", "ops", List.of(
         new EnvEntry("ANTHROPIC_API_KEY", "sk-ant-secret-9876"),
