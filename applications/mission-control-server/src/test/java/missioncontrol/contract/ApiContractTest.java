@@ -111,6 +111,7 @@ class ApiContractTest {
     // docker / fleet
     CONTRACT.put("ApiContainer", ContainerDto.class);
     CONTRACT.put("ApiFramework", missioncontrol.fleet.FrameworksController.FrameworkDto.class);
+    CONTRACT.put("ApiPresentation", missioncontrol.framework.Presentation.class);
     CONTRACT.put("ApiPublishedPort", PublishedPortDto.class);
     CONTRACT.put("ApiStats", StatsDto.class);
     CONTRACT.put("ApiLogLine", LogLineDto.class);

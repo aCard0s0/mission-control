@@ -27,6 +27,7 @@ import missioncontrol.config.AppProperties;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -48,6 +49,15 @@ class DockerGatewayNetworkAndImageTest {
   }
 
   // ── network attachment ───────────────────────────────────────────────────
+
+  @Test
+  void anImageBuiltOnTheHostIsNeverPulled() {
+    NoSuchElementException refused = assertThrows(NoSuchElementException.class,
+        () -> ImageStore.pull(client, "localhost/agent", "latest"));
+    assertEquals("localhost/agent:latest cannot be pulled — build it on that Docker host,"
+        + " or name a tag the host already has", refused.getMessage());
+    verifyNoInteractions(client);
+  }
 
   @Test
   void aBlankNetworkNameIsRejectedBeforeTheDaemonIsCalled() {

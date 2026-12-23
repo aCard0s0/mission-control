@@ -19,6 +19,7 @@ import missioncontrol.framework.DockerHostRef;
 import missioncontrol.framework.LogLineDto;
 import missioncontrol.framework.McpServerDefinition;
 import missioncontrol.framework.ProfileSpec;
+import missioncontrol.framework.SkillFolder;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -148,9 +149,9 @@ class OpenClawProfilesTest {
     }
     assertThrows(NoSuchElementException.class, () -> profiles.get(HOST, "c1", "ghost"));
     assertThrows(IllegalArgumentException.class,
-        () -> OpenClawPaths.skillFile("/w", "s", "../../etc/passwd"));
+        () -> SkillFolder.file("/w/skills", "s", "../../etc/passwd"));
     assertThrows(IllegalArgumentException.class,
-        () -> OpenClawPaths.skillFile("/w", "s", "a/b/c/d"));
+        () -> SkillFolder.file("/w/skills", "s", "a/b/c/d"));
   }
 
   @Test

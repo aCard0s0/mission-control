@@ -70,7 +70,7 @@ jobs:
         # was the one component with no check beyond "does it tokenise". Warning severity and
         # above, so this gates on things that actually misbehave (unquoted expansions, unused
         # or misspelled variables, subshell state that does not survive) rather than on style.
-        run: shellcheck -S warning mc
+        run: shellcheck -S warning mc deploy/claude-code/claude-agent
 
   # Everything above substitutes the Docker CLI, which pins the argv Mission Control builds but
   # never asks the daemon whether it accepts it. This job is the only thing that can tell, so it
@@ -87,7 +87,7 @@ jobs:
           cache: maven
       - name: Managed MCP lifecycle against a real daemon
         run: |
-          mvn -q -B install -DskipTests -pl libs/agent-framework-api,libs/agent-framework-hermes,libs/agent-framework-openclaw -am
+          mvn -q -B install -DskipTests -pl libs/agent-framework-api,libs/agent-framework-hermes,libs/agent-framework-openclaw,libs/agent-framework-claude-code -am
           cd applications/mission-control-server
           mvn -B test -Dgroups=docker -Dsurefire.excludedGroups= -Djacoco.skip=true
 

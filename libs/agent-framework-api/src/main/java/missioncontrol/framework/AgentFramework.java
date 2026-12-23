@@ -5,7 +5,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * One agent framework Mission Control can deploy and manage — Hermes, OpenClaw, the next one.
+ * One agent framework Mission Control can deploy and manage — Hermes, OpenClaw, Claude Code, the
+ * next one.
  *
  * <p>The server is written against this and never names a framework. A library contributes one
  * bean of this type; the server finds a container's framework by the {@code mc.framework} label
@@ -43,7 +44,11 @@ public interface AgentFramework {
 
   AgentProfiles profiles();
 
-  /** Null when the framework has no such surface; {@link #capabilities} says so to the UI. */
+  /**
+   * Null when the framework has no such surface; {@link #capabilities} says so to the UI. One
+   * that can only take the keys a blueprint carries returns a setup and leaves
+   * {@link Capability#SETUP} out: the page needs the whole report, the blueprint only the write.
+   */
   default AgentSetup setup() {
     return null;
   }
@@ -59,6 +64,13 @@ public interface AgentFramework {
   /** What the UI may offer for this framework's agents — see {@link Capability}. */
   Set<Capability> capabilities();
 
+  /** How the UI names and asks for what every framework has — see {@link Presentation}. */
+  Presentation presentation();
+
   /** The optional surfaces. A profile's identity, documents and model are not optional. */
-  enum Capability { SETUP, CRON, WEBHOOKS, SKILLS, MCP, SESSIONS, PAUSE, LOGS, CLONE }
+  enum Capability {
+    SETUP, CRON, WEBHOOKS, SKILLS, MCP, SESSIONS, SESSION_DELETE, PAUSE, LOGS, CLONE,
+    /** Side tasks can run on a model of their own — {@link ProfileSpec#auxiliary}. */
+    AUXILIARY_MODEL
+  }
 }

@@ -17,7 +17,7 @@ WORKDIR /srv
 COPY pom.xml ./
 COPY libs ./libs
 COPY applications/mission-control-server/pom.xml applications/mission-control-server/
-RUN mvn -q -B install -pl libs/agent-framework-api,libs/agent-framework-hermes,libs/agent-framework-openclaw -am
+RUN mvn -q -B install -pl libs/agent-framework-api,libs/agent-framework-hermes,libs/agent-framework-openclaw,libs/agent-framework-claude-code -am
 WORKDIR /srv/applications/mission-control-server
 RUN mvn -q -B dependency:go-offline
 COPY applications/mission-control-server/src ./src

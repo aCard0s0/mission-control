@@ -6,6 +6,7 @@ import {
   AuthProvider, Credential, HermesContainer, LlmProvider, InferenceEndpoint, NewAgent,
   ProfileTemplate,
 } from '../core/models';
+import { ApiFramework } from '../core/hermes-api';
 import { AgentCreateDialog } from './agent-create-dialog';
 import { TestFixture, choose, el, field, fill, settle, text } from '../testing/dom';
 import { FRAMEWORKS, container as buildContainer, template as buildTemplate } from '../testing/models';
@@ -77,9 +78,12 @@ class Host {
   closes = 0;
 }
 
-const render = async (store: ReturnType<typeof storeStub>, ctr: HermesContainer = container) => {
+const render = async (
+  store: ReturnType<typeof storeStub>, ctr: HermesContainer = container, known: ApiFramework[] = [],
+) => {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({ providers: [...provideStores(store)] });
+  if (known.length) knowFrameworks(known);
   const fixture = TestBed.createComponent(Host);
   fixture.componentInstance.container = ctr;
   fixture.detectChanges();
@@ -117,6 +121,23 @@ describe('AgentCreateDialog opening', () => {
     knowFrameworks(FRAMEWORKS);
     claw.fixture.detectChanges();
     expect(text(claw.fixture)).not.toContain('clone from');
+  });
+
+  it('opens on the one provider Claude Code runs on, and creates without a key', async () => {
+    const store = storeStub({ templates: [template({ provider: 'nous', model: 'Hermes-4-405B' })] });
+    const { fixture } = await render(store, { ...container, framework: 'claude-code' }, FRAMEWORKS);
+
+    expect(providerValues(fixture)).toEqual(['anthropic']);
+    expect(store.providers.modelCatalog).toHaveBeenCalledExactlyOnceWith('anthropic');
+    expect(text(fixture)).toContain('optional: without one, sign in');
+    expect(text(fixture)).not.toContain('run auxiliary tasks');
+    expect(text(fixture)).not.toContain('hermes profile create');
+
+    // a blueprint for another provider brings its files, not a model this one cannot run
+    await choose(fixture, 'from profile', 't-1');
+    await fill(fixture, 'profile name', 'ops');
+    await submit(fixture);
+    expect(sent(store)).toMatchObject({ provider: 'anthropic', model: 'claude-opus-5', apiKey: '' });
   });
 
   it('does not ask a stopped container for its auth status — it cannot answer', async () => {

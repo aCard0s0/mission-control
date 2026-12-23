@@ -1,6 +1,6 @@
 # Hermes Mission Control
 
-Operations dashboard for [Hermes Agent](https://hermes-agent.nousresearch.com/) deployments — deploy and inspect Hermes containers across Docker hosts, watch live telemetry and logs, and perform small safe edits.
+Operations dashboard for [Hermes Agent](https://hermes-agent.nousresearch.com/), OpenClaw and Claude Code deployments — deploy and inspect agent containers across Docker hosts, watch live telemetry and logs, and perform small safe edits.
 
 > Read and visualize almost everything. Edit only the smallest safe config surface.
 
@@ -63,6 +63,16 @@ Working today: Docker hosts (local socket + remote `tcp://`), container inventor
 commands — Mission Control manages them but never carries webhook traffic itself, so a route
 stays unreachable from outside the docker network until an operator exposes the agent's
 listener deliberately.
+
+Claude Code runs in an image built here, because Anthropic publishes none:
+
+```bash
+./mc build claude-code
+```
+
+Then deploy it from the dashboard like any other container, and sign in with `/login` from the
+agent's terminal or give the agent an API key. What it supports and what it does not:
+[docs/architecture.md](docs/architecture.md#claude-code-containers).
 
 For everything the dashboard has no button for there is the web terminal, and next to it a
 searchable **CLI Reference**:

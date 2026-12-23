@@ -107,13 +107,13 @@ class TemplateApplier {
     });
   }
 
-  /** The template's model settings as the spec a profile is created or configured from. */
+  /** The template's model settings as the spec a profile is created or configured from. A blank
+   *  provider or model stays blank: what to run then is the framework's to say, not ours. */
   private static ProfileSpec specFor(ProfileTemplate template, String containerId, String name) {
     return new ProfileSpec(
         containerId, name,
-        blankTo(template.provider(), "nous"),
-        blankTo(template.model(), "Hermes-4-405B"),
-        null, null, blankTo(template.baseUrl(), null), null);
+        template.provider(), template.model(),
+        null, null, template.baseUrl(), null);
   }
 
   /** Best-effort cleanup of a profile the caller created and could not finish configuring. */
@@ -217,9 +217,5 @@ class TemplateApplier {
       }
     }
     return env;
-  }
-
-  private static String blankTo(String value, String fallback) {
-    return value == null || value.isBlank() ? fallback : value;
   }
 }

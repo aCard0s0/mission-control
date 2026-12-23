@@ -54,7 +54,6 @@ export interface ProfileDraft {
   secrets: SecretRow[];
 }
 
-const DEFAULT_CWD = '/opt/data';
 const DEFAULT_PROVIDER = 'nous';
 const DEFAULT_MODEL = 'Hermes-4-405B';
 
@@ -94,7 +93,7 @@ export function newProfileDraft(): ProfileDraft {
     provider: DEFAULT_PROVIDER,
     model: DEFAULT_MODEL,
     baseUrl: '',
-    cwd: DEFAULT_CWD,
+    cwd: '',   // where the framework starts an agent; a path would only be right for one of them
     soul: '# SOUL.md\n\nDescribe this agent\'s personality and directives.\n',
     memory: '# MEMORY.md\n\n',
     skills: [],
@@ -123,7 +122,7 @@ export function profileDraftFrom(template: ProfileTemplate, providerOption: stri
     provider: providerOption,
     model: template.model,
     baseUrl: template.baseUrl,
-    cwd: template.cwd || DEFAULT_CWD,
+    cwd: template.cwd,
     soul: template.soul,
     memory: template.memory,
     skills: [...template.skills],

@@ -117,6 +117,17 @@ class HermesProfilesDelegationTest {
     verify(files, never()).exec(any(), anyString(), anyList());
   }
 
+  @Test
+  void aBlankModelIsTheAccountHermesOpensOnExceptOnAClone() {
+    profiles.configureModel(HOST, new ProfileSpec(CONTAINER, PROFILE, "", " ", null, null, null, null));
+    verify(modelConfig).write(eq(HOST), eq(CONTAINER), eq(PROFILE), eq("nous"), eq("Hermes-4-405B"),
+        isNull(), any());
+
+    // there a blank means the source's own model, which the clone already carries
+    profiles.configureModel(HOST, new ProfileSpec(CONTAINER, PROFILE, "", "", null, "source", null, null));
+    verify(modelConfig).write(eq(HOST), eq(CONTAINER), eq(PROFILE), eq(""), eq(""), isNull(), any());
+  }
+
   // ── reading ─────────────────────────────────────────────────────────────
 
   @Test

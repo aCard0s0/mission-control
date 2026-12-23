@@ -23,6 +23,7 @@ import missioncontrol.framework.McpServerDefinition;
 import missioncontrol.framework.ModelProviderRegistry;
 import missioncontrol.framework.ProfileSpec;
 import missioncontrol.framework.Secrets;
+import missioncontrol.framework.SkillFolder;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -344,7 +345,7 @@ class OpenClawProfiles implements AgentProfiles {
 
   /** The agent's own skills and the container's shared ones; bundled skills are not listed. */
   private List<SkillDto> listSkills(DockerHostRef host, String containerId, String workspace) {
-    String own = workspace + "/skills";
+    String own = OpenClawPaths.skillsDir(workspace);
     Map<String, String> found = container.readTree(
         host, containerId, List.of(own, OpenClawPaths.SHARED_SKILLS_DIR), 2, "SKILL.md");
     Map<String, SkillDto> byName = new LinkedHashMap<>();
@@ -355,47 +356,18 @@ class OpenClawProfiles implements AgentProfiles {
       // the workspace copy wins, as it does for OpenClaw itself
       byName.putIfAbsent(name, new SkillDto(
           name, name, path.startsWith(own + "/") ? "workspace" : "shared", "",
-          frontmatter(body, "description"), true));
+          SkillFolder.frontmatter(body, "description"), true));
     });
     return List.copyOf(byName.values());
-  }
-
-  /** One scalar out of a SKILL.md's YAML frontmatter; empty when there is none. */
-  static String frontmatter(String body, String field) {
-    if (body == null || !body.startsWith("---")) return "";
-    int end = body.indexOf("\n---", 3);
-    if (end < 0) return "";
-    for (String line : body.substring(3, end).split("\n")) {
-      if (line.startsWith(field + ":")) {
-        String value = line.substring(field.length() + 1).trim();
-        if (value.length() >= 2 && (value.startsWith("\"") && value.endsWith("\"")
-            || value.startsWith("'") && value.endsWith("'"))) {
-          value = value.substring(1, value.length() - 1);
-        }
-        return value;
-      }
-    }
-    return "";
-  }
-
-  private Map<String, String> skillTree(
-      DockerHostRef host, String containerId, String workspace, String skillName) {
-    String dir = OpenClawPaths.skillDir(workspace, skillName);
-    Map<String, String> files = new LinkedHashMap<>();
-    container.readTree(host, containerId, List.of(dir), OpenClawPaths.MAX_SKILL_FILE_DEPTH, "*")
-        .forEach((path, body) -> files.put(path.substring(dir.length() + 1), body));
-    if (!files.containsKey("SKILL.md")) {
-      throw new NoSuchElementException("unknown skill: " + skillName);
-    }
-    return files;
   }
 
   @Override
   public SkillContentDto readSkillContent(
       DockerHostRef host, String containerId, String profileName, String skillName) {
     String workspace = requireWorkspace(host, containerId, profileName);
-    Map<String, String> files = skillTree(host, containerId, workspace, skillName);
-    return new SkillContentDto(skillName, OpenClawPaths.skillDir(workspace, skillName) + "/SKILL.md",
+    String skills = OpenClawPaths.skillsDir(workspace);
+    Map<String, String> files = SkillFolder.read(container, host, containerId, skills, skillName);
+    return new SkillContentDto(skillName, SkillFolder.dir(skills, skillName) + "/SKILL.md",
         files.get("SKILL.md"), List.copyOf(files.keySet()));
   }
 
@@ -403,7 +375,8 @@ class OpenClawProfiles implements AgentProfiles {
   public SkillFilesDto readSkillFiles(
       DockerHostRef host, String containerId, String profileName, String skillName) {
     String workspace = requireWorkspace(host, containerId, profileName);
-    return new SkillFilesDto(skillTree(host, containerId, workspace, skillName), List.of());
+    return new SkillFilesDto(SkillFolder.read(
+        container, host, containerId, OpenClawPaths.skillsDir(workspace), skillName), List.of());
   }
 
   @Override
@@ -411,12 +384,8 @@ class OpenClawProfiles implements AgentProfiles {
       DockerHostRef host, String containerId, String profileName, String skillName,
       Map<String, String> skillFiles) {
     String workspace = requireWorkspace(host, containerId, profileName);
-    // every path is checked before the first write, so a bad one writes nothing
-    Map<String, String> targets = new LinkedHashMap<>();
-    skillFiles.forEach((relative, body) ->
-        targets.put(OpenClawPaths.skillFile(workspace, skillName, relative), body));
-    targets.forEach((path, body) ->
-        container.writeFile(host, containerId, path, body, "write skill file"));
+    SkillFolder.write(
+        container, host, containerId, OpenClawPaths.skillsDir(workspace), skillName, skillFiles);
     return get(host, containerId, profileName);
   }
 
@@ -424,9 +393,10 @@ class OpenClawProfiles implements AgentProfiles {
   public AgentProfileDto updateSkillContent(
       DockerHostRef host, String containerId, String profileName, String skillName, String body) {
     String workspace = requireWorkspace(host, containerId, profileName);
-    skillTree(host, containerId, workspace, skillName);   // 404 rather than minting a skill
-    container.writeFile(host, containerId,
-        OpenClawPaths.skillFile(workspace, skillName, "SKILL.md"), body, "write skill file");
+    String skills = OpenClawPaths.skillsDir(workspace);
+    SkillFolder.read(container, host, containerId, skills, skillName);   // 404 rather than minting a skill
+    SkillFolder.write(container, host, containerId, skills, skillName,
+        java.util.Collections.singletonMap("SKILL.md", body));
     return get(host, containerId, profileName);
   }
 
@@ -434,7 +404,7 @@ class OpenClawProfiles implements AgentProfiles {
   public AgentProfileDto uninstallSkill(
       DockerHostRef host, String containerId, String profileName, String skillName) {
     String workspace = requireWorkspace(host, containerId, profileName);
-    container.removeTree(host, containerId, OpenClawPaths.skillDir(workspace, skillName));
+    container.removeTree(host, containerId, SkillFolder.dir(OpenClawPaths.skillsDir(workspace), skillName));
     return get(host, containerId, profileName);
   }
 

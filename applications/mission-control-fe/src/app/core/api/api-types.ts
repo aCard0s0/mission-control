@@ -91,7 +91,24 @@ export interface ApiContainer {
 
 /** What a framework can be asked to do. A surface whose capability is missing answers 501. */
 export type FrameworkCapability =
-  'SETUP' | 'CRON' | 'WEBHOOKS' | 'SKILLS' | 'MCP' | 'SESSIONS' | 'PAUSE' | 'LOGS' | 'CLONE';
+  'SETUP' | 'CRON' | 'WEBHOOKS' | 'SKILLS' | 'MCP' | 'SESSIONS' | 'SESSION_DELETE' | 'PAUSE'
+  | 'LOGS' | 'CLONE' | 'AUXILIARY_MODEL';
+
+/** What the UI says or asks differently for one framework's agents. */
+export interface ApiPresentation {
+  /** Typed into a shell to talk to the `default` agent; null leaves a plain shell. */
+  defaultSession: string | null;
+  /** The same for any other agent, with `{name}` where its name goes. */
+  namedSession: string | null;
+  soulFile: string;
+  memoryFile: string;
+  configFile: string;
+  configEditable: boolean;
+  /** The provider keys an agent can run on; empty means any. */
+  providers: string[];
+  /** The framework has a login of its own, so an agent can be made without an API key. */
+  keyOptional: boolean;
+}
 
 /** One agent framework this server can deploy and manage. Static for the server's lifetime. */
 export interface ApiFramework {
@@ -102,6 +119,7 @@ export interface ApiFramework {
   capabilities: FrameworkCapability[];
   /** The one a deploy or a tag lookup means when it names none. */
   isDefault: boolean;
+  presentation: ApiPresentation;
 }
 
 export interface ApiPublishedPort {

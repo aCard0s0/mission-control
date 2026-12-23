@@ -2,6 +2,7 @@ package missioncontrol.fleet;
 
 import missioncontrol.docker.Frameworks;
 import missioncontrol.framework.AgentFramework;
+import missioncontrol.framework.Presentation;
 import java.util.List;
 import java.util.Set;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -20,10 +21,11 @@ public class FrameworksController {
    * @param image        the repository a deploy pulls from
    * @param capabilities the optional surfaces this framework's agents have
    * @param isDefault    what a deploy that names no framework gets
+   * @param presentation how the UI names and asks for what every framework has
    */
   public record FrameworkDto(
       String id, String label, String image, Set<AgentFramework.Capability> capabilities,
-      boolean isDefault) {
+      boolean isDefault, Presentation presentation) {
   }
 
   private final Frameworks frameworks;
@@ -37,7 +39,8 @@ public class FrameworksController {
     AgentFramework fallback = frameworks.defaultFramework();
     return frameworks.all().stream()
         .map(f -> new FrameworkDto(
-            f.id(), f.label(), frameworks.repository(f), f.capabilities(), f == fallback))
+            f.id(), f.label(), frameworks.repository(f), f.capabilities(), f == fallback,
+            f.presentation()))
         .toList();
   }
 }

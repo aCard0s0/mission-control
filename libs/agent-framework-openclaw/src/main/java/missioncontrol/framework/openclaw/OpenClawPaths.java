@@ -26,9 +26,6 @@ final class OpenClawPaths {
 
   private static final Pattern NAME = Pattern.compile(ProfileSpec.NAME_PATTERN);
 
-  /** How deep a skill's own files may nest — the same bound the reader's {@code find} uses. */
-  static final int MAX_SKILL_FILE_DEPTH = 3;
-
   private OpenClawPaths() {}
 
   static boolean isValidName(String name) {
@@ -54,26 +51,7 @@ final class OpenClawPaths {
     return MAIN_AGENT.equals(id) ? STATE_DIR + "/workspace" : STATE_DIR + "/workspace-" + id;
   }
 
-  static String skillDir(String workspace, String skillName) {
-    if (!isValidName(skillName)) throw new IllegalArgumentException("invalid skill name");
-    return workspace + "/skills/" + skillName;
-  }
-
-  /** One file inside a skill, every segment checked on its own so none can climb out. */
-  static String skillFile(String workspace, String skillName, String relativePath) {
-    if (relativePath == null || relativePath.isBlank()) {
-      throw new IllegalArgumentException("missing skill file path");
-    }
-    String[] segments = relativePath.split("/", -1);
-    if (segments.length > MAX_SKILL_FILE_DEPTH) {
-      throw new IllegalArgumentException(
-          "skill file path is deeper than " + MAX_SKILL_FILE_DEPTH + " segments: " + relativePath);
-    }
-    for (String segment : segments) {
-      if (!isValidName(segment)) {
-        throw new IllegalArgumentException("invalid skill file path: " + relativePath);
-      }
-    }
-    return skillDir(workspace, skillName) + "/" + relativePath;
+  static String skillsDir(String workspace) {
+    return workspace + "/skills";
   }
 }

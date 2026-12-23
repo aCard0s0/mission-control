@@ -1,6 +1,6 @@
 import {
-  ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, output, signal,
-  untracked,
+  ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effect, inject, input, output,
+  signal, untracked,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivityStore } from '../core/store/activity-store';
@@ -21,7 +21,7 @@ import {
 } from '../shared/provider-resolve';
 import { Scrim } from '../shared/scrim';
 
-/** Hermes' own account, and what the form opens on. */
+/** Hermes' own account, and what the form opens on where the framework can run on it. */
 const DEFAULT_PROVIDER = 'nous';
 
 /**
@@ -40,7 +40,7 @@ const DEFAULT_PROVIDER = 'nous';
   templateUrl: './agent-create-dialog.html',
   styleUrl: './agent-create-dialog.scss',
 })
-export class AgentCreateDialog {
+export class AgentCreateDialog implements OnInit {
   /** The container the profile is created in — the page only opens on one. */
   readonly container = input.required<HermesContainer>();
 
@@ -60,6 +60,12 @@ export class AgentCreateDialog {
   /** Copying another profile is something only some frameworks can do. */
   protected readonly canClone = computed(() =>
     this.frameworks.supports(this.container().framework, 'CLONE'));
+  protected readonly canAux = computed(() =>
+    this.frameworks.supports(this.container().framework, 'AUXILIARY_MODEL'));
+
+  private readonly presentation = computed(() =>
+    this.frameworks.presentation(this.container().framework));
+  protected readonly keyOptional = computed(() => this.presentation().keyOptional);
 
   protected readonly busy = signal(false);
 
@@ -71,9 +77,13 @@ export class AgentCreateDialog {
   private gone = false;
 
   /** The LLM registry — minus the OAuth logins this container does not hold — plus one entry
-   *  per registered ollama instance. */
-  protected readonly providerChoices = computed(() =>
-    providerOptions(this.providers.llmProviders().filter(p => this.offered(p)), this.endpoints.endpoints()));
+   *  per registered ollama instance; or only the providers its framework can run on. */
+  protected readonly providerChoices = computed(() => {
+    const only = this.presentation().providers;
+    return only.length
+      ? providerOptions(this.providers.llmProviders().filter(p => only.includes(p.key)), [])
+      : providerOptions(this.providers.llmProviders().filter(p => this.offered(p)), this.endpoints.endpoints());
+  });
 
   protected name = '';
   protected provider = DEFAULT_PROVIDER;
@@ -110,13 +120,18 @@ export class AgentCreateDialog {
 
   constructor() {
     inject(DestroyRef).onDestroy(() => { this.gone = true; });
-    void this.main.load(this.catalogFor(this.provider));
     // the container arrives with the input, which is bound after construction
     effect(() => {
       const containerId = this.authTarget();
       if (containerId === null) { this.authProviders.set([]); return; }
       untracked(() => void this.loadAuthProviders(containerId));
     });
+  }
+
+  /** Not in the constructor: which provider to open on depends on the container, an input. */
+  ngOnInit(): void {
+    this.provider = this.presentation().providers[0] ?? DEFAULT_PROVIDER;
+    void this.main.load(this.catalogFor(this.provider));
   }
 
   private async loadAuthProviders(containerId: string): Promise<void> {
@@ -158,7 +173,7 @@ export class AgentCreateDialog {
       // load's guard governs it too — a provider switch mid-load cannot let this
       // stale model land on the new provider
       void this.main.load(this.catalogFor(option), { preferred: template.model });
-    } else if (template.model) {
+    } else if (template.model && !this.presentation().providers.length) {
       this.main.model = template.model;
     }
   }
@@ -249,10 +264,16 @@ export class AgentCreateDialog {
     return !this.aux.model.trim() || (this.auxApiKeyRequired() && !this.auxApiKey.trim());
   }
 
+  /** A key the create cannot go ahead without. */
+  protected apiKeyMissing(): boolean {
+    return this.apiKeyRequired() && !this.keyOptional()
+      && !this.apiKey.trim() && !this.apiKeyCredentialId;
+  }
+
   protected async create(): Promise<void> {
     const name = this.name.trim().toLowerCase().replace(/\s+/g, '-');
     if (!name || !this.main.model || this.busy()) return;
-    if (this.apiKeyRequired() && !this.apiKey.trim() && !this.apiKeyCredentialId) return;
+    if (this.apiKeyMissing()) return;
     if (this.auxIncomplete()) return;
     const primary = resolveProviderOption(this.provider, this.endpoints.endpoints());
     if (!primary) return;

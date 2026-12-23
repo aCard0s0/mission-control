@@ -70,6 +70,8 @@ mc:
   images:
     hermes: ${MC_HERMES_IMAGE:nousresearch/hermes-agent}
     openclaw: ${MC_OPENCLAW_IMAGE:openclaw/openclaw}
+    # built by `./mc build claude-code`, not pulled: a remote host needs it from a registry
+    claude-code: ${MC_CLAUDE_CODE_IMAGE:localhost/claude-code}
   # What a deploy that names no framework gets, and what an unlabelled container that matches
   # no image above is taken to be — every container deployed before frameworks were a choice.
   default-framework: ${MC_DEFAULT_FRAMEWORK:hermes}

@@ -2,6 +2,7 @@ package missioncontrol.framework.openclaw;
 
 import missioncontrol.framework.AgentFramework;
 import missioncontrol.framework.AgentProfiles;
+import missioncontrol.framework.Presentation;
 import missioncontrol.framework.RuntimeSpec;
 import java.security.SecureRandom;
 import java.util.ArrayList;
@@ -102,5 +103,12 @@ public class OpenClawFramework implements AgentFramework {
   @Override
   public Set<Capability> capabilities() {
     return EnumSet.of(Capability.SKILLS, Capability.MCP, Capability.LOGS);
+  }
+
+  /** No session command: the shell opens plain, and the operator picks the CLI entry point. */
+  @Override
+  public Presentation presentation() {
+    return new Presentation(
+        null, null, "SOUL.md", "MEMORY.md", "openclaw.json", false, List.of(), false);
   }
 }

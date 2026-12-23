@@ -26,6 +26,7 @@
     <module>libs/agent-framework-api</module>
     <module>libs/agent-framework-hermes</module>
     <module>libs/agent-framework-openclaw</module>
+    <module>libs/agent-framework-claude-code</module>
     <module>applications/mission-control-server</module>
   </modules>
 </project>

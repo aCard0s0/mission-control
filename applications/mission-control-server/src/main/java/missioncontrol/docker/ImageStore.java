@@ -10,6 +10,7 @@ import missioncontrol.framework.AgentFramework;
 import missioncontrol.framework.UpstreamUnavailableException;
 import java.util.HashSet;
 import java.util.List;
+import java.util.NoSuchElementException;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import org.springframework.stereotype.Component;
@@ -85,6 +86,12 @@ public class ImageStore {
   }
 
   static void pull(DockerClient client, String repository, String tag) {
+    // the name of an image built on the host: no registry serves it, and asking anyway makes the
+    // daemon dial its own port 80 for a minute before it says so
+    if (repository.startsWith("localhost/")) {
+      throw new NoSuchElementException(repository + ":" + tag
+          + " cannot be pulled — build it on that Docker host, or name a tag the host already has");
+    }
     try (var callback = client.pullImageCmd(repository).withTag(tag)
         .exec(new PullImageResultCallback())) {
       if (!callback.awaitCompletion(180, TimeUnit.SECONDS)) {

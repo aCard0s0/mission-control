@@ -1,6 +1,6 @@
 # Mission Control
 
-Operations dashboard for agent deployments — Hermes Agent and OpenClaw. Angular 22 frontend + Spring Boot 3.5
+Operations dashboard for agent deployments — Hermes Agent, OpenClaw and Claude Code. Angular 22 frontend + Spring Boot 3.5
 backend, shipped as **one container**: Spring serves the Angular build and the API on the
 same origin.
 
@@ -21,7 +21,7 @@ owns the fact.
 | [docs/deployment-tailscale.md](docs/deployment-tailscale.md) | tailnet runbook |
 | `applications/mission-control-server/` | Spring Boot backend, Java 24, Maven. Framework-agnostic: it names no agent framework |
 | `libs/agent-framework-api/` | the SPI the server talks to (`AgentFramework`, `AgentProfiles`, …) and the DTOs |
-| `libs/agent-framework-hermes/`, `libs/agent-framework-openclaw/` | one library per agent framework, each an `AgentFramework` bean |
+| `libs/agent-framework-hermes/`, `libs/agent-framework-openclaw/`, `libs/agent-framework-claude-code/` | one library per agent framework, each an `AgentFramework` bean |
 | `applications/mission-control-fe/` | Angular frontend, signals, zoneless |
 | `deploy/`, `mc`, `Dockerfile` | build and deploy |
 
