@@ -25,11 +25,22 @@ export function publishedUrl(port: PortMapping, hostUrl: string, pageHost: strin
 }
 
 /** The address of hermes' own dashboard on this container, or null while nothing publishes it —
- *  a stopped container included, since there is nothing listening to send anyone to. */
-export function dashboardUrl(c: HermesContainer, hostUrl: string, pageHost: string): string | null {
+ *  a stopped container included, since there is nothing listening to send anyone to.
+ *
+ *  A page served over https sits behind Tailscale Serve, where the page's host is the sidecar
+ *  and no published port answers on it. Serve carries one route to the local docker host —
+ *  host port 9119, deploy/tailscale/serve-https.json — so that port, loopback bind included, is
+ *  linked through it; any other host port keeps the address it was bound on. */
+export function dashboardUrl(
+  c: HermesContainer, hostUrl: string, pageHost: string, pageHttps = false,
+): string | null {
   if (c.status === 'stopped') return null;
   const port = c.published.find(p => p.containerPort === HERMES_DASHBOARD_PORT);
-  return port ? publishedUrl(port, hostUrl, pageHost) : null;
+  if (!port) return null;
+  const local = !hostUrl.startsWith('tcp://');
+  return pageHttps && local && port.hostPort === HERMES_DASHBOARD_PORT
+    ? `https://${pageHost}:${HERMES_DASHBOARD_PORT}`
+    : publishedUrl(port, hostUrl, pageHost);
 }
 
 export type HostAccessPreset = 'dashboard' | 'api-server' | 'webhook' | 'repo';

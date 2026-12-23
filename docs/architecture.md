@@ -258,7 +258,9 @@ Three things follow, and are implemented:
 - **The card links to hermes' own dashboard** once the daemon says 9119 is published, at the
   address a browser can reach: a remote daemon by its URL, the local socket by the name this
   page was reached by, and a loopback bind as bound — reachable from the docker host alone, which
-  the link says.
+  the link says. Behind Tailscale Serve the page's host is the sidecar, so host port 9119 on the
+  local daemon is linked through Serve's own `:9119` route instead
+  ([deployment-tailscale.md](deployment-tailscale.md)).
 - **One listener port per container, not per profile.** Enabling a listener refuses a port
   another profile in the same container already holds, and walks a defaulted one up from
   8644 to the first free port. Profiles share one network namespace, so a second listener

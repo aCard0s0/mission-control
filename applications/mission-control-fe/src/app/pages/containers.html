@@ -103,7 +103,7 @@
                  answers a browser on the docker host itself, which the title says -->
             <a class="btn sm ghost dash" [href]="url" target="_blank" rel="noopener"
                [title]="'hermes’ own dashboard on ' + url
-                 + ' — a 127.0.0.1 bind is reachable from the docker host only. User operator; '
+                 + ' — off the tailnet route, a 127.0.0.1 bind is reachable from the docker host only. User operator; '
                  + 'the password is HERMES_DASHBOARD_BASIC_AUTH_PASSWORD in the container’s environment'"
                (click)="$event.stopPropagation()">dashboard ↗</a>
           }

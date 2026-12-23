@@ -191,7 +191,8 @@ export class ContainersPage {
 
   /** Where hermes' own web UI answers for this container, or null while nothing publishes it. */
   protected dashboardUrl(c: HermesContainer): string | null {
-    return dashboardUrl(c, this.hosts.byId(c.hostId)?.url ?? '', location.hostname);
+    return dashboardUrl(c, this.hosts.byId(c.hostId)?.url ?? '', location.hostname,
+      location.protocol === 'https:');
   }
 
   /** Everything this container could move to: newer releases, or the same tag re-pulled. */
