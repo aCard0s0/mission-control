@@ -1,10 +1,18 @@
+import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 import { TerminalRequestStore } from './terminal-request-store';
-import { agent, container } from '../../testing/models';
+import { agent, container, FRAMEWORKS } from '../../testing/models';
+import { storeSlices } from '../../testing/store';
+
+/** The store as the app builds it, knowing every framework. */
+const terminal = (): TerminalRequestStore => {
+  storeSlices().frameworks.frameworks.set(FRAMEWORKS);
+  return TestBed.inject(TerminalRequestStore);
+};
 
 describe('TerminalRequestStore', () => {
   it('numbers every request, so an identical target still reads as a new one', () => {
-    const store = new TerminalRequestStore();
+    const store = terminal();
 
     store.open();
     expect(store.request()).toEqual({ seq: 1 });
@@ -15,7 +23,7 @@ describe('TerminalRequestStore', () => {
   });
 
   it('starts with nothing to act on', () => {
-    expect(new TerminalRequestStore().request()).toBeNull();
+    expect(terminal().request()).toBeNull();
   });
 });
 
@@ -23,7 +31,7 @@ describe('TerminalRequestStore agent shells', () => {
   const c = container('c-1', { hostId: 'dh-edge' });
 
   it('pins the tab to the profile and drops straight into its session', () => {
-    const store = new TerminalRequestStore();
+    const store = terminal();
 
     store.openAgentShell(agent('atlas'), c);
 
@@ -40,15 +48,29 @@ describe('TerminalRequestStore agent shells', () => {
   });
 
   it('invokes the default profile bare, the way hermes takes it', () => {
-    const store = new TerminalRequestStore();
+    const store = terminal();
 
     store.openAgentShell(agent('default'), c);
 
     expect(store.request()?.command).toBe('hermes');
   });
 
+  it('speaks the CLI of the framework the container runs, or none', () => {
+    const typed = (framework: string, name: string) => {
+      const store = terminal();
+      store.openAgentShell(agent(name), { ...c, framework });
+      return store.request()?.command;
+    };
+
+    expect(typed('claude-code', 'atlas')).toBe('claude-agent atlas');
+    expect(typed('claude-code', 'default')).toBe('claude-agent default');
+    expect(typed('claude-code', '$(id)')).toBeUndefined();
+    expect(typed('openclaw', 'atlas')).toBeUndefined();
+    expect(typed('some-future-framework', 'atlas')).toBe('hermes -p atlas');
+  });
+
   it('opens a plain shell for a name it will not type blind', () => {
-    const store = new TerminalRequestStore();
+    const store = terminal();
 
     store.openAgentShell(agent('a-1', { name: 'atlas; rm -rf /' }), c);
 

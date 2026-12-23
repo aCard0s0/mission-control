@@ -5,6 +5,7 @@ import missioncontrol.framework.AgentFramework;
 import missioncontrol.framework.AgentProfiles;
 import missioncontrol.framework.AgentSetup;
 import missioncontrol.framework.AgentWebhooks;
+import missioncontrol.framework.Presentation;
 import missioncontrol.framework.RuntimeSpec;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -118,5 +119,12 @@ public class HermesFramework implements AgentFramework {
   @Override
   public Set<Capability> capabilities() {
     return EnumSet.allOf(Capability.class);
+  }
+
+  /** {@code -p} is for named profiles only: {@code default} lives at the home itself. */
+  @Override
+  public Presentation presentation() {
+    return new Presentation("hermes", "hermes -p " + Presentation.NAME,
+        "SOUL.md", "MEMORY.md", "config.yaml", true, List.of(), false);
   }
 }

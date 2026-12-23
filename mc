@@ -13,6 +13,7 @@ set -euo pipefail
 
 IMAGE="${IMAGE:-hermes-mission-control}"
 TAG="${TAG:-latest}"
+CLAUDE_CODE_IMAGE="${MC_CLAUDE_CODE_IMAGE:-localhost/claude-code}"
 # --ts=off maps onto compose's LOCAL_PORT / LOCAL_BIND rather than a second
 # container spec. There is no separate container name or data volume any more:
 # both flavors are the same `mission-control` service.
@@ -61,6 +62,9 @@ Commands:
   shell              interactive sh in the app container
   token              print the access token the dashboard asks for on sign-in
   build              build the image only
+  build claude-code [version]
+                     build the image Claude Code deploys run, tagged with its
+                     release — default: the newest
   down [--volumes]   stop everything; --volumes also removes the data volumes
                      (and logs the node out of the tailnet first, so the next
                      deploy gets its MagicDNS name back instead of -1)
@@ -242,6 +246,32 @@ svc_running() { [[ -n "$(compose_ro ps -q  "$1" 2>/dev/null || true)" ]]; }
 
 ts_exists()      { svc_exists tailscale; }
 app_exists()     { svc_exists mission-control; }
+
+# The image Claude Code deploys run: Anthropic publishes none, so it is built here. The tag is the
+# release itself, resolved first so that `latest` neither hits a stale layer nor becomes a tag —
+# updating a container re-pulls a floating tag, and nothing serves this one.
+build_claude_code() {  # $1 = release or npm dist-tag, default latest
+  local want="${1:-latest}" version
+  version="$(docker run --rm node:24-slim npm view "@anthropic-ai/claude-code@${want}" version)" || version=""
+  if [[ ! "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    echo "error: '${want}' is not one Claude Code release (try 2.1.357, stable or latest)" >&2
+    exit 1
+  fi
+  echo "→ building ${CLAUDE_CODE_IMAGE}:${version}"
+  docker build -t "${CLAUDE_CODE_IMAGE}:${version}" \
+    --build-arg "CLAUDE_CODE_VERSION=${version}" deploy/claude-code
+  echo "✓ image built: ${CLAUDE_CODE_IMAGE}:${version}"
+  echo "  a remote docker host does not have it: push it to a registry under your own name and set"
+  echo "  MC_CLAUDE_CODE_IMAGE to that name"
+}
+
+cmd_build() {
+  case "${1:-}" in
+    "")          require_docker; build_image ;;
+    claude-code) require_docker; build_claude_code "${2:-}" ;;
+    *) echo "error: unknown build target: $1 (only: claude-code)" >&2; exit 1 ;;
+  esac
+}
 
 build_image() {
   echo "→ building ${IMAGE}:${TAG}"
@@ -519,7 +549,7 @@ case "${cmd}" in
   logs)         cmd_logs "$@" ;;
   shell)        cmd_shell ;;
   token)        cmd_token ;;
-  build)        require_docker; build_image ;;
+  build)        cmd_build "$@" ;;
   down)         cmd_down "$@" ;;
   help|-h|--help) usage ;;
   *) echo "error: unknown command: ${cmd}" >&2; usage >&2; exit 1 ;;

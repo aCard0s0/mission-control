@@ -157,6 +157,8 @@ services:
       - "8080"
     environment:
       MC_CONTAINER_FILTER: hermes
+      # built by `./mc build claude-code`; a registry name when a remote host deploys it
+      MC_CLAUDE_CODE_IMAGE: ${MC_CLAUDE_CODE_IMAGE:-localhost/claude-code}
       MC_SECRET_KEY: ${MC_SECRET_KEY:?set by ./mc}
       MC_SECRET_KEY_PREVIOUS: ${MC_SECRET_KEY_PREVIOUS:-}
       # Required on every API call and terminal. `./mc token` prints it.

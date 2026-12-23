@@ -37,7 +37,7 @@
           <div class="glyph mono" [class.dim-glyph]="a.state === 'dormant'">{{ a.name.slice(0, 2).toUpperCase() }}</div>
           <h3 class="mono">{{ a.name }}</h3>
           <div class="role dim">{{ a.role }}</div>
-          <div class="model mono faint">{{ a.provider }} / {{ a.model }}</div>
+          <div class="model mono faint">{{ a.provider }} / {{ a.model || 'default model' }}</div>
 
           <div class="stat-row mono">
             <div><span class="v">{{ a.msgsToday }}</span><span class="k faint">msgs</span></div>

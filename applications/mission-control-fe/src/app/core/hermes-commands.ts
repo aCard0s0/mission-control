@@ -13,6 +13,7 @@
  * when they disagree, which is why every row carries its docs anchor rather than a copy of the
  * full flag list.
  */
+import { ApiPresentation } from './api/api-types';
 export const HERMES_DOCS = 'https://hermes-agent.nousresearch.com/docs/reference/cli-commands';
 
 export interface HermesCommand {
@@ -175,16 +176,26 @@ export const hermesDocsUrl = (command: HermesCommand): string =>
  */
 const SAFE_PROFILE = /^[A-Za-z0-9._-]+$/;
 
+/** Hermes, as the server presents it. What a backend too old to say is running. */
+export const HERMES_PRESENTATION: ApiPresentation = {
+  // `-p` is for named profiles only — `default` lives at /opt/data and is invoked bare
+  defaultSession: 'hermes', namedSession: 'hermes -p {name}',
+  soulFile: 'SOUL.md', memoryFile: 'MEMORY.md', configFile: 'config.yaml', configEditable: true,
+  providers: [], keyOptional: false,
+};
+
 /**
- * The CLI invocation that drops you into a session with `name`. Hermes takes `-p` only for
- * named profiles — `default` lives at /opt/data and is invoked bare (the same special-case
- * the backend applies in HermesProfiles). Returns undefined for a name that could carry
- * shell metacharacters, which downgrades a shortcut to a plain shell rather than typing it
- * blind.
+ * The CLI invocation that drops you into a session with `name`, in the words of the framework
+ * its container runs. Returns undefined — a plain shell — when that framework names none, and
+ * for a name that could carry shell metacharacters rather than typing it blind.
  */
-export function agentSessionCommand(name: string): string | undefined {
+export function agentSessionCommand(
+  name: string, framework: ApiPresentation = HERMES_PRESENTATION,
+): string | undefined {
   if (!SAFE_PROFILE.test(name)) return undefined;
-  return name === 'default' ? 'hermes' : `hermes -p ${name}`;
+  const command = name === 'default'
+    ? framework.defaultSession : framework.namedSession?.replace('{name}', name);
+  return command ?? undefined;
 }
 
 /**

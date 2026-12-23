@@ -38,7 +38,7 @@ The label vocabulary — `docker/ManagedContainer.java:29`:
 | `DATA_VOLUME_LABEL` | `mc.dataVolume` | names the volume holding profiles, souls, skills, history |
 | `PROFILES_LABEL` | `mc.profiles` | profiles seeded **at deploy time** — not what exists now |
 | `BOOTSTRAP_LABEL` | `mc.bootstrap` | the short-lived one-shot that seeds a volume |
-| `FRAMEWORK_LABEL` | `mc.framework` | the agent framework deployed in it (`hermes`, `openclaw`). Absent on containers older than the label: `docker/Frameworks.java` then goes by image, then `MC_DEFAULT_FRAMEWORK` |
+| `FRAMEWORK_LABEL` | `mc.framework` | the agent framework deployed in it (`hermes`, `openclaw`, `claude-code`). Absent on containers older than the label: `docker/Frameworks.java` then goes by image, then `MC_DEFAULT_FRAMEWORK` |
 | `DATA_VOLUME_PREFIX` | `mc-<framework>-` | distinguishes our volume from one another tool labelled by copying ours. An unlabelled container's is `mc-hermes-`, the only prefix there was |
 | `DATA_MOUNT` | `/opt/data` | mount point inside the container |
 

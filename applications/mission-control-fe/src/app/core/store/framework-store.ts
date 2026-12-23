@@ -1,5 +1,6 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
-import { ApiFramework, FrameworkCapability } from '../hermes-api';
+import { ApiFramework, ApiPresentation, FrameworkCapability } from '../hermes-api';
+import { HERMES_PRESENTATION } from '../hermes-commands';
 import { StoreContext } from './store-context';
 
 /**
@@ -40,5 +41,10 @@ export class FrameworkStore {
   supports(id: string | null | undefined, capability: FrameworkCapability): boolean {
     const framework = this.frameworks().find(f => f.id === id);
     return !framework || framework.capabilities.includes(capability);
+  }
+
+  /** How framework `id` names its files and opens a session; Hermes' way for an unknown one. */
+  presentation(id: string | null | undefined): ApiPresentation {
+    return this.frameworks().find(f => f.id === id)?.presentation ?? HERMES_PRESENTATION;
   }
 }

@@ -870,6 +870,30 @@ describe('AgentDetailPage on a framework that lacks capabilities', () => {
     expect(text(fixture)).toContain('GATEWAY');
   });
 
+  it('names Claude Code\'s own files, and offers no save on a config it cannot write', () => {
+    const { fixture } = renderOn('claude-code');
+    openTab(fixture, 'files');
+
+    expect(Array.from(el(fixture).querySelectorAll('.file-tab')).map(b => (b.textContent ?? '').trim()))
+      .toEqual(['CLAUDE.md', 'MEMORY.md', 'settings.json']);
+    expect(button(fixture, 'save')).toBeTruthy();
+
+    fileTab(fixture, 'settings.json');
+    expect(el(fixture).querySelector('textarea.soul')).toBeNull();
+    expect(Array.from(el(fixture).querySelectorAll('button')).map(b => (b.textContent ?? '').trim()))
+      .not.toContain('save');
+  });
+
+  it('lists Claude Code\'s sessions without a delete that would answer 501', async () => {
+    const { fixture } = renderOn('claude-code');
+    openTab(fixture, 'sessions');
+    await settle(fixture);
+
+    const labels = Array.from(el(fixture).querySelectorAll('.sess-row button')).map(b => (b.textContent ?? '').trim());
+    expect(labels).toContain('view');
+    expect(labels).not.toContain('delete');
+  });
+
   it('will not be linked onto a tab the framework does not have', async () => {
     const { fixture, store } = renderOn('openclaw');
 

@@ -56,6 +56,7 @@ class MapIntegrityTest {
       "libs/agent-framework-api/src/main/java/missioncontrol/",
       "libs/agent-framework-hermes/src/main/java/missioncontrol/",
       "libs/agent-framework-openclaw/src/main/java/missioncontrol/",
+      "libs/agent-framework-claude-code/src/main/java/missioncontrol/",
       "libs/agent-framework-hermes/src/test/java/missioncontrol/",
       "libs/agent-framework-api/src/test/java/missioncontrol/");
 

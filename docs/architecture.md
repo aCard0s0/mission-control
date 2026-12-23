@@ -15,9 +15,11 @@ mission-control/
 ├── libs/
 │   ├── agent-framework-api/       the SPI the server programs against, and the DTOs both sides share
 │   ├── agent-framework-hermes/    Hermes Agent: every `hermes` CLI spelling and in-container path
-│   └── agent-framework-openclaw/  OpenClaw: the same SPI over `openclaw.json` and the `openclaw` CLI
-├── pom.xml                        backend reactor: the three libs, then the server
+│   ├── agent-framework-openclaw/  OpenClaw: the same SPI over `openclaw.json` and the `openclaw` CLI
+│   └── agent-framework-claude-code/  Claude Code: the same SPI over one `CLAUDE_CONFIG_DIR` per agent
+├── pom.xml                        backend reactor: the four libs, then the server
 ├── deploy/                        compose stack — tailscale sidecar + app
+│   ├── claude-code/               the image a Claude Code deploy runs (./mc build claude-code)
 │   ├── compose.yml                base stack: no host ports, userspace sidecar
 │   ├── compose.local.yml          opt-in loopback port (./mc start --local)
 │   ├── acl.hujson                 the tailnet policy that guards the node
@@ -29,10 +31,10 @@ mission-control/
 
 ### The server names no agent framework
 
-The server depends on `agent-framework-api` at compile scope and on the two implementations at
-**runtime** scope, so nothing in it can import a Hermes or OpenClaw class — the compiler holds
-the line, not a convention. Each library contributes one `AgentFramework` bean, found by
-component scan; a third framework is a third library and one dependency line.
+The server depends on `agent-framework-api` at compile scope and on the implementations at
+**runtime** scope, so nothing in it can import a Hermes, OpenClaw or Claude Code class — the
+compiler holds the line, not a convention. Each library contributes one `AgentFramework` bean,
+found by component scan; another framework is another library and one dependency line.
 
 An `AgentFramework` says how its container is built (`RuntimeSpec`: image, data mount, exec
 user, gateway command, reserved mounts), how a fresh one is bootstrapped and judged ready, and
@@ -42,9 +44,40 @@ the `mc.framework` label, else the image, else `MC_DEFAULT_FRAMEWORK` — and `a
 are the beans the controllers hold: each call is one resolve and one delegate. A surface the
 framework lacks throws `UnsupportedOperationException`, which is HTTP 501.
 
+The frontend keeps no table of frameworks either. `GET /api/frameworks` carries each library's
+`Capability` set (what to offer) and its `Presentation` (what to call it: the session command the
+terminal shortcut types, the names of the three documents, whether the config may be written, the
+providers an agent can run on). A framework the list does not carry is treated as Hermes.
+
 OpenClaw's library is deliberately the smaller one: profiles, model, keys, SOUL/MEMORY, skills,
 MCP servers and logs. It has no cron, webhooks, setup, sessions, pause or clone surface yet, and
 its MCP servers, API keys and logs are container-wide where Hermes' are per profile.
+
+### Claude Code containers
+
+- **The image is ours.** Anthropic publishes none, and similarly named images on Docker Hub are
+  not theirs. `./mc build claude-code [version]` builds `deploy/claude-code` and tags it
+  `localhost/claude-code:<release>`. The `localhost/` prefix means a host without the image fails
+  the deploy instead of pulling that name from a stranger, and there is no `latest` tag because
+  updating a container re-pulls a floating one. So an API deploy has to name its `version`. For a
+  remote Docker host, push the image to a registry and set `MC_CLAUDE_CODE_IMAGE` to its name.
+- **The container idles.** Claude Code has no gateway: `sleep infinity` keeps the container up, and
+  an agent runs when someone opens it (`claude-agent <name>`, which the terminal shortcut types) or
+  execs `claude -p`. `claude-agent` never skips permission prompts.
+- **One agent is one `CLAUDE_CONFIG_DIR`** below `/data/profiles/`: its own login, settings, skills,
+  MCP servers and history. `/data/workspace` is shared, and survives an agent's deletion.
+- **Signing in** is `/login` in the agent's terminal, an API key given to the agent, or
+  `CLAUDE_CODE_OAUTH_TOKEN` / `ANTHROPIC_API_KEY` as a deploy variable. An agent's own key is in
+  `.api-key` (mode 600), which `settings.json` only points at. **A deploy-level `ANTHROPIC_API_KEY`
+  overrides every agent's own key** — that is Claude Code's precedence, not ours.
+- **Files are written directly, MCP servers are not.** Claude Code rewrites `.claude.json` as it
+  runs, so servers go through `claude mcp`; a replacement is a remove and an add, with the old
+  entry put back when the new one is refused. Replacing a remote server drops its OAuth login.
+- **Sessions are read-only**, parsed from transcripts whose format is internal to Claude Code. What
+  the reader does not know it skips, so a release that changes the format shows fewer rows rather
+  than an error.
+- **501:** cron, webhooks, the setup page, pause, clone, logs, hub skills, testing or disabling an
+  MCP server, deleting a session, and custom inference endpoints.
 
 ## How the pieces fit
 
@@ -329,6 +362,7 @@ WebSocket frames carry raw terminal bytes; a text frame (`{"type":"resize",…}`
 | `MC_CONTAINER_FILTER` | `hermes` | substring marking Hermes-related containers (`?all=true` bypasses) |
 | `MC_HERMES_IMAGE` | `nousresearch/hermes-agent` | image a Hermes deploy uses; blank takes Hermes out of the fleet match |
 | `MC_OPENCLAW_IMAGE` | `openclaw/openclaw` | image an OpenClaw deploy uses. Published tags are looked up on Docker Hub only |
+| `MC_CLAUDE_CODE_IMAGE` | `localhost/claude-code` | image a Claude Code deploy uses, and the name `./mc build claude-code` tags. Set a registry name for remote Docker hosts |
 | `MC_DEFAULT_FRAMEWORK` | `hermes` | framework of a deploy that names none, and of a container carrying neither an `mc.framework` label nor a known image |
 | `MC_REGISTRY_TAGS` | `true` | look up published tags on Docker Hub; set `false` for air-gapped installs (tag listing then shows only pulled images) |
 | `MC_DB_PATH` | `/data/mission-control.db` | SQLite file |

@@ -10,6 +10,7 @@ import missioncontrol.config.AppProperties;
 import missioncontrol.fleet.FrameworksController;
 import missioncontrol.framework.AgentFramework;
 import missioncontrol.framework.DockerHostRef;
+import missioncontrol.framework.Presentation;
 import missioncontrol.framework.RuntimeSpec;
 import java.util.HashMap;
 import java.util.List;
@@ -29,6 +30,8 @@ class FrameworksTest {
     when(framework.id()).thenReturn(id);
     when(framework.label()).thenReturn("Other");
     when(framework.capabilities()).thenReturn(Set.of(AgentFramework.Capability.LOGS));
+    when(framework.presentation()).thenReturn(new Presentation(
+        null, null, "A.md", "B.md", "c.json", false, List.of("acme"), true));
     when(framework.runtime()).thenReturn(
         new RuntimeSpec("acme/other:stable", "/data", "acme", List.of("run"), List.of(), null, List.of()));
     return framework;
@@ -114,5 +117,6 @@ class FrameworksTest {
     assertThat(listed.get(0).image()).isEqualTo("hermes/image");
     assertThat(listed.get(1).isDefault()).isFalse();
     assertThat(listed.get(1).capabilities()).containsExactly(AgentFramework.Capability.LOGS);
+    assertThat(listed.get(1).presentation().providers()).containsExactly("acme");
   }
 }

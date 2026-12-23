@@ -80,8 +80,8 @@
               <input id="bp-base-url-ollama" class="input" [(ngModel)]="form.baseUrl" placeholder="http://host:11434/v1" />
             </div>
             <div class="field">
-              <label for="bp-working-dir">working dir</label>
-              <input id="bp-working-dir" class="input" [(ngModel)]="form.cwd" placeholder="/opt/data" />
+              <label for="bp-working-dir">working dir — optional, must exist in the container</label>
+              <input id="bp-working-dir" class="input" [(ngModel)]="form.cwd" placeholder="the agent's own default" />
             </div>
           </div>
         </div>

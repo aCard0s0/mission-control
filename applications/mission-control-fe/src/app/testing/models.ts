@@ -1,4 +1,5 @@
 import { ApiFramework } from '../core/hermes-api';
+import { HERMES_PRESENTATION } from '../core/hermes-commands';
 import {
   AgentProfile, CronJob, DockerHost, Gateway, HermesContainer, McpCatalogServer, McpServer,
   ProfileTemplate, SkillRef,
@@ -31,11 +32,26 @@ export const container = (id: string, patch: Partial<HermesContainer> = {}): Her
 export const FRAMEWORKS: ApiFramework[] = [
   {
     id: 'hermes', label: 'Hermes', image: HERMES_IMAGE, isDefault: true,
-    capabilities: ['SETUP', 'CRON', 'WEBHOOKS', 'SKILLS', 'MCP', 'SESSIONS', 'PAUSE', 'LOGS', 'CLONE'],
+    capabilities: ['SETUP', 'CRON', 'WEBHOOKS', 'SKILLS', 'MCP', 'SESSIONS', 'SESSION_DELETE',
+      'PAUSE', 'LOGS', 'CLONE', 'AUXILIARY_MODEL'],
+    presentation: HERMES_PRESENTATION,
   },
   {
     id: 'openclaw', label: 'OpenClaw', image: 'openclaw/openclaw', isDefault: false,
     capabilities: ['SKILLS', 'MCP', 'LOGS'],
+    presentation: {
+      ...HERMES_PRESENTATION, defaultSession: null, namedSession: null,
+      configFile: 'openclaw.json', configEditable: false,
+    },
+  },
+  {
+    id: 'claude-code', label: 'Claude Code', image: 'localhost/claude-code', isDefault: false,
+    capabilities: ['SKILLS', 'MCP', 'SESSIONS'],
+    presentation: {
+      defaultSession: 'claude-agent default', namedSession: 'claude-agent {name}',
+      soulFile: 'CLAUDE.md', memoryFile: 'MEMORY.md', configFile: 'settings.json',
+      configEditable: false, providers: ['anthropic'], keyOptional: true,
+    },
   },
 ];
 

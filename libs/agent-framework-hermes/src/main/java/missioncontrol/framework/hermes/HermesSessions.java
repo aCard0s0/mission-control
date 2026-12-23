@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import missioncontrol.agents.api.SessionDto;
 import missioncontrol.framework.ContainerExec.ExecResult;
 import missioncontrol.framework.DockerHostRef;
+import missioncontrol.framework.SessionExport;
 import missioncontrol.agents.api.SessionPageDto;
 import missioncontrol.framework.UpstreamUnavailableException;
 import java.util.ArrayList;
@@ -122,10 +123,7 @@ class HermesSessions {
    * screen, and exactly what made it impossible to prove a backup complete before deleting
    * the container it came from.
    *
-   * <p>The stream brackets itself so its reader can tell: a first line saying how many
-   * sessions to expect, one line per session, and a last line that is {@code "type":"end"}
-   * only if every page was read. A failure part-way cannot change a status that has already
-   * been sent, so it is written as a {@code "type":"error"} line instead and no end follows.
+   * <p>{@link SessionExport} brackets the stream, so its reader can tell a whole one from a cut one.
    *
    * <p>Paged by {@code rowid}, not by offset: a session recorded while the export runs lands
    * after the cursor and is picked up, rather than shifting every later row by one.
@@ -135,35 +133,12 @@ class HermesSessions {
    */
   void export(DockerHostRef host, String containerId, Map<String, Integer> expected,
       java.io.OutputStream out) throws java.io.IOException {
-    int promised = expected.values().stream().mapToInt(Integer::intValue).sum();
-    writeLine(out, objectMapper.writeValueAsString(Map.of(
-        "type", "export",
-        "exportedAt", java.time.Instant.now().toString(),
-        "profiles", expected,
-        "sessions", promised)));
-    // counted where each line is written, not returned per profile: a profile that fails on
-    // its third page has still written two, and the error line has to say so
-    int[] written = {0};
-    try {
-      for (String profileName : expected.keySet()) {
-        exportProfile(host, containerId, profileName, out, written);
-      }
-    } catch (RuntimeException e) {
-      log.warn("session export from {} stopped after {} of {} sessions: {}",
-          containerId.substring(0, Math.min(12, containerId.length())), written[0], promised,
-          e.getMessage());
-      writeLine(out, objectMapper.writeValueAsString(Map.of(
-          "type", "error",
-          "error", briefly(e.getMessage()),
-          "sessions", written[0])));
-      return;
-    }
-    writeLine(out, objectMapper.writeValueAsString(Map.of(
-        "type", "end", "sessions", written[0], "complete", true)));
+    SessionExport.write(out, containerId, expected,
+        (profileName, sink) -> exportProfile(host, containerId, profileName, sink));
   }
 
   private void exportProfile(DockerHostRef host, String containerId, String profileName,
-      java.io.OutputStream out, int[] written) throws java.io.IOException {
+      SessionExport.Sink sink) throws java.io.IOException {
     String db = ProfilePaths.stateDb(profileName);
     if (!files.fileExists(host, containerId, db)) return;
     // No degraded path here, unlike the two reads below: a schema this cannot read must stop
@@ -201,25 +176,12 @@ class HermesSessions {
             "export sessions (profile " + profileName + ") answered with nothing");
       }
       for (String session : lines.subList(0, lines.size() - 1)) {
-        writeLine(out, session);
-        written[0]++;
+        sink.accept(session);
       }
       var next = objectMapper.readTree(lines.getLast()).path("next");
       if (!next.isNumber()) return;   // a page with no sessions: the cursor is past the end
       after = next.asLong();
     }
-  }
-
-  /** A failure's first line, capped — the server's {@code ApiErrors.brief}, which this library cannot see. */
-  private static String briefly(String message) {
-    String line = HermesCli.firstLine(message, 300);
-    return line.isEmpty() ? "request failed" : line;
-  }
-
-  private static void writeLine(java.io.OutputStream out, String line) throws java.io.IOException {
-    out.write(line.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-    out.write('\n');
-    out.flush();   // a page at a time reaches the client, so a long export shows progress
   }
 
   /** Returns the chat history (messages) for a session as a JSON array string. */

@@ -161,15 +161,6 @@ pre.file {
   overflow-y: auto;
 }
 
-.file-path {
-  font-size: 10.5px;
-  padding: 6px 10px;
-  margin-bottom: 10px;
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-}
-
 .linklike { background: none; border: 0; padding: 0; color: var(--cyan); cursor: pointer; font: inherit; &:hover { text-decoration: underline; } }
 
 .modal.wide { width: min(820px, calc(100vw - 48px)); }

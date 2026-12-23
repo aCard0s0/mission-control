@@ -186,7 +186,7 @@ class TemplateCaptureAndApplyTest {
   }
 
   @Test
-  void aTemplateWithNoModelSettingsFallsBackToTheHermesDefaults() {
+  void aTemplateWithNoModelSettingsLeavesTheModelToTheFramework() {
     // a template captured before these fields existed, or authored empty, still has to deploy
     templateIs(template(t -> {
       t.provider = "";
@@ -199,8 +199,8 @@ class TemplateCaptureAndApplyTest {
 
     ArgumentCaptor<ProfileSpec> created = ArgumentCaptor.forClass(ProfileSpec.class);
     verify(profiles).create(eq(HOST), created.capture());
-    assertEquals("nous", created.getValue().provider());
-    assertEquals("Hermes-4-405B", created.getValue().model());
+    assertTrue(created.getValue().provider().isBlank());
+    assertTrue(created.getValue().model().isBlank());
     assertNull(created.getValue().baseUrl(), "a blank base HOST must not be sent as an empty string");
   }
 

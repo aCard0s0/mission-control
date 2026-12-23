@@ -19,6 +19,7 @@ import missioncontrol.framework.DockerHostRef;
 import missioncontrol.framework.LogLineDto;
 import missioncontrol.framework.McpServerDefinition;
 import missioncontrol.framework.ProfileSpec;
+import missioncontrol.framework.SkillFolder;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -77,7 +78,7 @@ class OpenClawProfilesTest {
     if (!"sh".equals(command.get(0))) return new ExecResult(0, "", "");
     String script = command.get(2);
     StringBuilder out = new StringBuilder();
-    if (script.contains("cat \"$f\" 2>/dev/null")) {
+    if (script.contains("cat \"$f\" 2>/dev/null") && !script.contains("find \"$d\"")) {
       String marker = command.get(4);
       for (String path : command.subList(5, command.size())) {
         out.append(marker).append(path).append('\n').append(files.getOrDefault(path, ""));
@@ -148,9 +149,9 @@ class OpenClawProfilesTest {
     }
     assertThrows(NoSuchElementException.class, () -> profiles.get(HOST, "c1", "ghost"));
     assertThrows(IllegalArgumentException.class,
-        () -> OpenClawPaths.skillFile("/w", "s", "../../etc/passwd"));
+        () -> SkillFolder.file("/w/skills", "s", "../../etc/passwd"));
     assertThrows(IllegalArgumentException.class,
-        () -> OpenClawPaths.skillFile("/w", "s", "a/b/c/d"));
+        () -> SkillFolder.file("/w/skills", "s", "a/b/c/d"));
   }
 
   @Test

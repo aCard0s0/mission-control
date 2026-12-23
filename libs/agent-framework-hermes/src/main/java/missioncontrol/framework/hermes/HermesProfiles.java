@@ -236,7 +236,8 @@ public class HermesProfiles implements AgentProfiles {
    * {@code default} profile the image initializes, which a container deploy may hand a blueprint.
    * Throws rather than rolls back: what owns the profile decides what a failure costs.
    */
-  public void configureModel(DockerHostRef host, ProfileSpec spec) {
+  public void configureModel(DockerHostRef host, ProfileSpec requested) {
+    ProfileSpec spec = withDefaultModel(requested);
     String containerId = spec.containerId();
     String profileName = spec.name();
     ModelTarget auxiliary = HermesModelConfig.auxiliaryTarget(
@@ -247,6 +248,20 @@ public class HermesProfiles implements AgentProfiles {
     env.seedIfMissing(host, containerId, profileName);
     modelConfig.writeApiKey(host, containerId, profileName, spec.provider(), spec.apiKey());
     modelConfig.writeAuxiliaryApiKey(host, containerId, profileName, auxiliary, spec.auxiliary());
+  }
+
+  /**
+   * What a blueprint with no model settings runs on: the account hermes itself opens on. A
+   * clone is left alone — a blank there means the source's own model.
+   */
+  private static ProfileSpec withDefaultModel(ProfileSpec spec) {
+    if (spec.cloneFrom() != null) return spec;
+    boolean provider = spec.provider() == null || spec.provider().isBlank();
+    boolean model = spec.model() == null || spec.model().isBlank();
+    if (!provider && !model) return spec;
+    return new ProfileSpec(spec.containerId(), spec.name(),
+        provider ? "nous" : spec.provider(), model ? "Hermes-4-405B" : spec.model(),
+        spec.apiKey(), spec.cloneFrom(), spec.baseUrl(), spec.auxiliary());
   }
 
   /** The directory the agent's terminal tool starts in — {@code terminal.cwd}. */

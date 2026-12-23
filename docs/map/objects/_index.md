@@ -20,8 +20,8 @@ is most of the value.
 | · | Host access | `docker/HostAccess.java` | ports, env and mounts a deploy opens to the host. Create-time; the Docker socket is refused. |
 | · | Published ports | `docker/PublishedPorts.java` | which container ports the daemon maps on the host, read live — what makes a webhook route `published`. |
 | · | Parked container | `docker/ParkedContainerName.java` | `-mc-upgrade-<hex>` leftovers; hidden from the fleet, reachable via `?all=true`. |
-| · | Deployment readiness | `docker/DeploymentReadiness.java` | bounded readiness checks; the command is the framework's (`hermes gateway status`, OpenClaw's healthcheck script). |
-| · | Agent framework | `framework/AgentFramework.java` | the SPI a library implements: `RuntimeSpec` (image, mount, user, gateway argv), bootstrap, readiness, and the surfaces it has. `Capability` is what the UI gates on. |
+| · | Deployment readiness | `docker/DeploymentReadiness.java` | bounded readiness checks; the command is the framework's (`hermes gateway status`, OpenClaw's healthcheck script, `claude --version`). |
+| · | Agent framework | `framework/AgentFramework.java` | the SPI a library implements: `RuntimeSpec` (image, mount, user, gateway argv), bootstrap, readiness, and the surfaces it has. `Capability` is what the UI gates on, `Presentation` what it calls things. |
 | · | Framework registry | `docker/Frameworks.java` | which framework runs in a container: `mc.framework` label, else image, else `MC_DEFAULT_FRAMEWORK`. The only place the server asks. |
 
 ## agents
@@ -46,6 +46,7 @@ is most of the value.
 | · | Hermes CLI | `framework/hermes/HermesCli.java` | how a `hermes -p <profile>` command is spelled. One home. |
 | · | Routed surfaces | `agents/Routed{Profiles,Setup,Cron,Webhooks}.java` | the beans controllers hold: resolve the container's framework, delegate. A missing surface is 501. |
 | · | OpenClaw agent | `framework/openclaw/OpenClawProfiles.java` | a profile on OpenClaw: an entry in `openclaw.json`; `main` is `default`. MCP servers, keys and logs are container-wide. No cron, webhooks, setup, sessions, pause or clone. |
+| · | Claude Code agent | `framework/claudecode/ClaudeCodeProfiles.java` | a profile on Claude Code: one `CLAUDE_CONFIG_DIR` under `/data/profiles`. Files directly, MCP servers through `claude mcp`, sessions read-only through `sessions.js`. Image: `deploy/claude-code`. |
 | · | Agent lifecycle | `agents/AgentLifecycle.java` | create/remove a profile; `agent-removal.ts` on the FE. |
 | · | Profile MCP tool counts | `framework/hermes/HermesProfileMcp.java` | in-memory cache, **and a `ContainerIdListener`** — repointed on upgrade like the two tables. |
 

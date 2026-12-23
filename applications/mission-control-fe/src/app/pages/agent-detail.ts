@@ -117,7 +117,17 @@ export class AgentDetailPage {
   protected readonly capturingBusy = signal(false);
   protected captureName = '';
 
-  protected fileView = signal<'SOUL.md' | 'MEMORY.md' | 'config.yaml'>('SOUL.md');
+  protected readonly fileView = signal<'soul' | 'memory' | 'config'>('soul');
+  protected readonly presentation = computed(() => this.frameworks.presentation(this.framework()));
+  /** The three documents, under the names the agent's own framework gives them. */
+  protected readonly files = computed(() => {
+    const p = this.presentation();
+    return [
+      { view: 'soul', name: p.soulFile },
+      { view: 'memory', name: p.memoryFile },
+      { view: 'config', name: p.configFile },
+    ] as const;
+  });
 
   // sessions tab — lazy loaded on first entry (like setup)
   protected readonly sessions = signal<SessionInfo[] | null>(null);
