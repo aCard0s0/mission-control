@@ -50,7 +50,10 @@ chmod 600 deploy/.env
 #    TS_TAILNET (your MagicDNS suffix, e.g. tailnet-name.ts.net).
 
 # 2. write the ACL before the first `up`, not after
-#    paste deploy/acl.hujson into https://login.tailscale.com/admin/acls/file
+#    https://login.tailscale.com/admin/acls/file
+#    deploy/acl.hujson is the whole policy for a tailnet that holds only this
+#    node. If the tailnet has other nodes, MERGE its tagOwners entry and its
+#    rule into the existing policy — pasting it whole replaces every other rule.
 
 # 3. build + bring it up (tailscale is ./mc's default flavor)
 ./mc start --build
@@ -170,6 +173,32 @@ is *not* the same as encrypting to the browser, which is what this provides.
 **Phone / iPad:** install the Tailscale app, sign in to the same tailnet, open
 the URL. No VPN config, no port forwarding.
 
+This deployment's tailnet is `motmot-saturation.ts.net`, so the URL is
+`https://mission-control.motmot-saturation.ts.net` and `TS_TAILNET` in
+`deploy/.env` must be exactly that suffix (a renamed tailnet keeps no alias for
+its old `tailXXXXXX.ts.net` name; a stale value is the every-button-403 failure
+described above).
+
+**An agent on another tailnet device** reaches the [MCP endpoint](api.md#mcp-endpoint--the-api-as-two-tools-for-agents)
+at the same origin — same token, and the host guard already admits the name
+because it is in `MC_CORS_ORIGINS`:
+
+```bash
+claude mcp add --transport http mission-control \
+  https://mission-control.motmot-saturation.ts.net/mcp \
+  --header "Authorization: Bearer <token from ./mc token>"
+```
+
+**An Agent's own hermes dashboard and chat** answer on the same name at
+`:9119` — `https://mission-control.motmot-saturation.ts.net:9119`. Serve proxies
+that port to host port 9119 on the docker host
+([deploy/tailscale/README.md](../deploy/tailscale/README.md)), so it reaches
+whichever Agent was given the *hermes dashboard* host-access preset, and the
+container card's `dashboard ↗` link points there when the page is on the
+tailnet. One Agent at a time; the tailnet policy must admit `tag:server:9119`.
+Hermes asks for its own basic-auth login (user `operator`, password
+`HERMES_DASHBOARD_BASIC_AUTH_PASSWORD` in the container's environment).
+
 ## Security notes
 
 - **No host ports published.** The app has its own network namespace and only
@@ -186,35 +215,35 @@ the URL. No VPN config, no port forwarding.
   Serve — `TS_SERVE_CONFIG` is loaded straight into the daemon.)
 
 - **The ACL is half the configuration, and its port must match
-  `TS_SERVE_MODE`.** `https` → `tag:server:443`. A mismatch is the most common
+  `TS_SERVE_MODE`.** `https` → `tag:server:443` (and `tag:server:9119` for the hermes dashboard route). A mismatch is the most common
   self-inflicted outage here and it fails in the worst direction: you are locked
   out, assume the rule is too tight, and loosen it globally. See
   [deploy/acl.hujson](../deploy/acl.hujson).
 
-- **⚠ The node deployed today is UNTAGGED.** `tailscale status --json` reports
-  `"Tags": null`, so *no* `tag:server` rule matches it — access is whatever your
-  tailnet's default policy allows — and its key expires on **2026-12-09**, after
-  which the dashboard silently drops off the tailnet. Tagged nodes never expire.
-  To fix, re-auth the node with the tag (this is a deliberate, interactive step;
-  do it while you can still reach the admin console):
+- **The node is tagged `tag:server`** (re-authenticated 2026-12-22;
+  `tailscale status --json` reports `"Tags": ["tag:server"]` and no key expiry —
+  tagged nodes never expire). `TS_EXTRA_ARGS=--advertise-tags=tag:server` in
+  `deploy/.env` is what tags a fresh authentication, and the tailnet policy must
+  already list an owner for `tag:server` or the login is refused.
+
+  An untagged node matches *no* `tag:server` rule — access is whatever the
+  tailnet's default policy allows — and its key expires. If `"Tags"` ever reads
+  `null`, re-auth in place; `TS_EXTRA_ARGS` does nothing to a node that is
+  already logged in:
 
   ```bash
-  # 1. tagOwners must already list tag:server — apply deploy/acl.hujson's
-  #    tagOwners block first, and keep a rule that still lets you in.
+  # 1. tagOwners must already list tag:server (merge it into the policy; see
+  #    the note under Deploy about not replacing the whole file).
   # 2. mint a REUSABLE key with tag:server, put it in deploy/.env
   # 3. re-auth in place
   docker compose -p mission-control -f deploy/compose.yml \
     exec tailscale tailscale up \
       --authkey "$(sed -n 's/^TS_AUTHKEY=//p' deploy/.env | tail -n1)" \
       --advertise-tags=tag:server --reset
-  # 4. confirm, then apply the full acl.hujson
+  # 4. confirm
   docker compose -p mission-control -f deploy/compose.yml \
     exec tailscale tailscale status --json | grep -A3 '"Tags"'
   ```
-
-  `TS_EXTRA_ARGS=--advertise-tags=tag:server` in `deploy/.env` covers the *next*
-  fresh authentication; it does nothing to a node that is already logged in,
-  which is why the step above is explicit.
 
 - **Funnel stays off.** `TS_SERVE_MODE=funnel` publishes this to the open
   internet, with one shared access token in front of the host docker socket and
@@ -284,6 +313,7 @@ the URL. No VPN config, no port forwarding.
 | Node is up, URL refuses connection | Serve config never loaded — `TS_SERVE_MODE` names a file that is not in `deploy/tailscale/`, or the mount reverted to a single file. `tailscale serve status` prints empty. |
 | `https://` fails, no certificate | HTTPS Certificates not enabled for the tailnet. There is no plaintext fallback. |
 | Worked yesterday, container now restarts | `TS_AUTH_ONCE` missing and the key was rotated, revoked or expired. |
+| Sidecar restart loop, `invalid key: API key does not exist` | The node is logged out (its own key expired, or it was removed from the tailnet) **and** `TS_AUTHKEY` is dead. `TS_AUTH_ONCE` only skips auth for a node that is still logged in. Mint a new key. |
 | `502` from Serve | Backend name wrong for the mode (`127.0.0.1` in userspace), or `depends_on` lost `condition: service_healthy`. |
 | Serve can't resolve `mission-control` | `TS_ACCEPT_DNS` not `false`; MagicDNS took over `/etc/resolv.conf`. |
 | Connection times out from one device only | ACL port does not match `TS_SERVE_MODE`. |

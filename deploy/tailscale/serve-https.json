@@ -1,11 +1,17 @@
 {
   "TCP": {
-    "443": { "HTTPS": true }
+    "443": { "HTTPS": true },
+    "9119": { "HTTPS": true }
   },
   "Web": {
     "${TS_CERT_DOMAIN}:443": {
       "Handlers": {
         "/": { "Proxy": "http://mission-control:8080" }
+      }
+    },
+    "${TS_CERT_DOMAIN}:9119": {
+      "Handlers": {
+        "/": { "Proxy": "http://host.docker.internal:9119" }
       }
     }
   }

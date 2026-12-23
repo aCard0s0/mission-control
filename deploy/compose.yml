@@ -73,9 +73,9 @@ services:
       # Unauthenticated /healthz and /metrics on [::]:9002, reachable from the
       # compose network only — never published.
       TS_ENABLE_HEALTH_CHECK: "true"
-      # e.g. --advertise-tags=tag:server when the auth key is untagged. The node
-      # deployed today is UNTAGGED, so acl.hujson's tag:server rule does not
-      # match it and its key expires — see docs/deployment-tailscale.md.
+      # --advertise-tags=tag:server tags the node on a fresh authentication.
+      # Untagged, acl.hujson's tag:server rule does not match it and its key
+      # expires — see docs/deployment-tailscale.md.
       TS_EXTRA_ARGS: ${TS_EXTRA_ARGS:-}
       # Go runtime ceilings, and they are what make mem_limit below survivable.
       #
@@ -98,6 +98,13 @@ services:
       # cost of a machine-sized runtime.
       GOMEMLIMIT: ${TS_GOMEMLIMIT:-128MiB}
       GOMAXPROCS: ${TS_GOMAXPROCS:-2}
+    # serve-https.json's :9119 route proxies to an Agent's own dashboard, which
+    # is published on the docker HOST, not on this compose network. Docker
+    # Desktop resolves the name unaided and reaches a 127.0.0.1 bind through it;
+    # a Linux daemon needs this mapping, and there the Agent's port must bind
+    # the bridge address — a loopback bind is not reachable from a container.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - tailscale-state:/var/lib/tailscale
       # A DIRECTORY, not ./tailscale/serve-https.json:/config/serve.json.

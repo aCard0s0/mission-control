@@ -4,7 +4,8 @@
 // because it is half of the configuration: the ACL decides which machines may
 // open a connection, and its port MUST match TS_SERVE_MODE in .env.
 //
-//   TS_SERVE_MODE=https   ->  dst "tag:server:443"
+//   TS_SERVE_MODE=https   ->  dst "tag:server:443", and "tag:server:9119" for
+//                             the route to an Agent's own hermes dashboard
 //   TS_SERVE_MODE=funnel  ->  dst "tag:server:443" + the funnel node attribute
 //
 // Getting the pair wrong is the most common self-inflicted outage here, and it
@@ -14,24 +15,29 @@
 // Apply it: admin console -> Access Controls -> paste -> Save.
 // https://login.tailscale.com/admin/acls/file
 //
-// PRECONDITION — the node must actually carry tag:server. The node deployed
-// today is UNTAGGED (`tailscale status --json` reports "Tags": null), so every
-// rule below matches nothing and access is whatever your tailnet default policy
-// allows. docs/deployment-tailscale.md has the re-auth sequence that tags it.
-// Apply this file only after the node shows the tag, or you will lock yourself
-// out of a dashboard that mounts the host docker socket.
+// PRECONDITION — the node must actually carry tag:server, or every rule below
+// matches nothing and access is whatever your tailnet default policy allows.
+// The deployed node does (`tailscale status --json` reports
+// "Tags": ["tag:server"]); docs/deployment-tailscale.md has the re-auth
+// sequence if that ever reads null.
+//
+// This file is the whole policy for a tailnet holding only this node. On a
+// tailnet with other nodes, merge the tagOwners entry and the rule into the
+// existing policy instead of pasting this over it.
 {
   "tagOwners": {
     "tag:server": ["andre.fmarques.cardoso@gmail.com"],
   },
 
   "acls": [
-    // Only the owner, only :443, only the tagged node. Serve terminates TLS
-    // there; nothing else on the node is meant to be reachable.
+    // Only the owner, only the tagged node, only the two ports Serve terminates
+    // TLS on: :443 is Mission Control, :9119 is the hermes dashboard (and its
+    // chat) of whichever Agent publishes host port 9119. Drop :9119 to close
+    // that route without touching the serve config.
     {
       "action": "accept",
       "src":    ["andre.fmarques.cardoso@gmail.com"],
-      "dst":    ["tag:server:443"],
+      "dst":    ["tag:server:443", "tag:server:9119"],
     },
   ],
 
