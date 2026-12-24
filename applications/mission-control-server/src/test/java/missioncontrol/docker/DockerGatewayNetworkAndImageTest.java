@@ -153,6 +153,8 @@ class DockerGatewayNetworkAndImageTest {
     // v2 is the same repository written in its registry-qualified form, and offering
     // 'other/image' tags as Hermes upgrades would deploy an unrelated image
     assertEquals(Set.of("v1", "v2"), gateway.localImageTags(HOST, TestFrameworks.HERMES));
+    // unfiltered, a host with hundreds of images answers after the browser has given up
+    verify(client.listImagesCmd()).withReferenceFilter("hermes/image");
   }
 
   @Test
