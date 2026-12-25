@@ -340,7 +340,7 @@ what catches the difference — the template compiler cannot.
 ## Route smoke — frontend against a real backend
 
 ```bash
-BASE=http://localhost:8080 npm run e2e:smoke   # in applications/mission-control-fe
+BASE=http://localhost:8480 npm run e2e:smoke   # in applications/mission-control-fe
 ```
 
 `e2e/smoke.mjs` drives a headless Chromium through every route at a desktop and a phone width

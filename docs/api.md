@@ -12,7 +12,7 @@ Every route below needs `Authorization: Bearer <MC_AUTH_TOKEN>` and answers 401 
 exceptions are `GET /health` and `GET /config.js`. `./mc token` prints the value:
 
 ```bash
-curl -H "Authorization: Bearer $(./mc token)" http://localhost:8080/api/containers
+curl -H "Authorization: Bearer $(./mc token)" http://localhost:8480/api/containers
 ```
 
 A request whose `Host` is neither loopback nor named in `MC_CORS_ORIGINS` is a 403, whatever it
@@ -727,11 +727,11 @@ Guards on `api_call`, whatever the mode:
 method refused by the tool — or `off`, where `/mcp` answers 404 as if it did not exist.
 
 ```bash
-claude mcp add --transport http mission-control http://localhost:8080/mcp \
+claude mcp add --transport http mission-control http://localhost:8480/mcp \
   --header "Authorization: Bearer $(./mc token)"
 
 curl -s -H "Authorization: Bearer $(./mc token)" -H 'Content-Type: application/json' \
-  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' http://localhost:8080/mcp
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' http://localhost:8480/mcp
 ```
 
 **Whoever holds the token already owns the host**, because `POST /api/containers` mounts and

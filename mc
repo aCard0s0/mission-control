@@ -7,7 +7,7 @@
 # Usage:
 #   ./mc start                  # deploy behind tailscale (default flavor, HTTPS)
 #   ./mc start --build          # rebuild the image first
-#   ./mc start --ts=off         # plain docker on http://localhost:8080
+#   ./mc start --ts=off         # plain docker on http://localhost:8480
 #   ./mc help                   # full usage
 set -euo pipefail
 
@@ -17,7 +17,7 @@ CLAUDE_CODE_IMAGE="${MC_CLAUDE_CODE_IMAGE:-localhost/claude-code}"
 # --ts=off maps onto compose's LOCAL_PORT / LOCAL_BIND rather than a second
 # container spec. There is no separate container name or data volume any more:
 # both flavors are the same `mission-control` service.
-PORT="${PORT:-8080}"
+PORT="${PORT:-8480}"
 BIND_ADDRESS="${BIND_ADDRESS:-127.0.0.1}"
 MC_CONTAINER_FILTER="${MC_CONTAINER_FILTER:-hermes}"
 MC_NO_KEYCHAIN="${MC_NO_KEYCHAIN:-}"
@@ -75,7 +75,7 @@ Examples:
   ./mc start --build          # rebuild the image, then deploy
   ./mc start --ts=off         # plain docker — http://localhost:${PORT}
   ./mc start --ts=off --port=9000          # plain mode on a custom port
-  ./mc start --local          # tailnet + a loopback port on 127.0.0.1:8080
+  ./mc start --local          # tailnet + a loopback port on 127.0.0.1:8480
   ./mc logs -f
   ./mc down --volumes
 
@@ -322,7 +322,7 @@ start_ts() {  # $1 = --build flag value
   echo "✓ deployed — https://mission-control.<tailnet>.ts.net  (TLS terminated by tailscale serve)"
   token_note
   if [[ "${LOCAL_ACTIVE}" == "on" ]]; then
-    echo "  plus a host port on $(env_get LOCAL_BIND 127.0.0.1):$(env_get LOCAL_PORT 8080) —"
+    echo "  plus a host port on $(env_get LOCAL_BIND 127.0.0.1):$(env_get LOCAL_PORT 8480) —"
     echo "  that path bypasses the tailnet ACL and Serve's identity headers"
   fi
   echo "  find the exact URL with './mc status', or:"

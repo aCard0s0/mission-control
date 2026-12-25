@@ -144,7 +144,7 @@ The rendered value is exact origins, never `https://*.ts.net`:
 
 ```bash
 docker compose -p mission-control -f deploy/compose.yml config | grep MC_CORS_ORIGINS
-# MC_CORS_ORIGINS: https://mission-control.<tailnet>.ts.net,http://localhost:8080,http://127.0.0.1:8080
+# MC_CORS_ORIGINS: https://mission-control.<tailnet>.ts.net,http://localhost:8480,http://127.0.0.1:8480
 ```
 
 A wildcard would let a page on *any* tailnet node make cross-origin calls to a dashboard
