@@ -8,3 +8,5 @@ docs
 *.md
 .DS_Store
 data
+# bundled into the jar for the MCP endpoint's api_reference tool
+!docs/api.md

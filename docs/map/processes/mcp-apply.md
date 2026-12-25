@@ -78,5 +78,5 @@ ownership guard into "exists but is not owned by Mission Control MCP".
 
 - Objects: [MCP server entry](../objects/mcp/mcp-server-entry.md),
   [managed MCP stack](../objects/mcp/managed-mcp-stack.md), [secret](../objects/dashboard/secret.md)
-- Source: `applications/mission-control-server/src/main/java/io/hermes/missioncontrol/mcp/`
+- Source: `applications/mission-control-server/src/main/java/missioncontrol/mcp/`
 - `docs/architecture.md`, "MCP server catalog and Compose projects"

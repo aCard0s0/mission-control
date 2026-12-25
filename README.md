@@ -1,6 +1,6 @@
 # Hermes Mission Control
 
-Operations dashboard for [Hermes Agent](https://hermes-agent.nousresearch.com/) deployments — deploy and inspect Hermes containers across Docker hosts, watch live telemetry and logs, and perform small safe edits.
+Operations dashboard for [Hermes Agent](https://hermes-agent.nousresearch.com/), OpenClaw and Claude Code deployments — deploy and inspect agent containers across Docker hosts, watch live telemetry and logs, and perform small safe edits.
 
 > Read and visualize almost everything. Edit only the smallest safe config surface.
 
@@ -46,13 +46,14 @@ The default `./mc start` flavor ([deploy/](deploy)) runs the image behind a tail
 ```bash
 # backend — http://localhost:8080
 export MC_AUTH_TOKEN=$(openssl rand -hex 32); echo "$MC_AUTH_TOKEN"   # what the UI asks for
+mvn -q install -DskipTests -Djacoco.skip=true   # once, and after a change under libs/
 cd applications/mission-control-server && MC_ALLOW_DEV_KEY=true mvn spring-boot:run
 
 # frontend — http://localhost:4300 (proxies /api and /health to :8080)
 cd applications/mission-control-fe && npm install && npm start
 ```
 
-Each app builds and tests from its own directory — there is no aggregator POM at the root.
+The backend is a Maven reactor rooted at `pom.xml`: `mvn test` from the root builds the framework libraries under `libs/` and then the server. The frontend builds from its own directory.
 
 The frontend always talks to the backend — run both, and `npm start` proxies `/api` and `/health` to `:8080`. There is no demo-data mode: an unreachable backend shows an empty dashboard and a banner saying so, rather than inventory nobody can act on.
 
@@ -62,6 +63,16 @@ Working today: Docker hosts (local socket + remote `tcp://`), container inventor
 commands — Mission Control manages them but never carries webhook traffic itself, so a route
 stays unreachable from outside the docker network until an operator exposes the agent's
 listener deliberately.
+
+Claude Code runs in an image built here, because Anthropic publishes none:
+
+```bash
+./mc build claude-code
+```
+
+Then deploy it from the dashboard like any other container, and sign in with `/login` from the
+agent's terminal or give the agent an API key. What it supports and what it does not:
+[docs/architecture.md](docs/architecture.md#claude-code-containers).
 
 For everything the dashboard has no button for there is the web terminal, and next to it a
 searchable **CLI Reference**:

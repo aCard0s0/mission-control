@@ -20,8 +20,8 @@ jobs:
           cache: npm
           cache-dependency-path: applications/mission-control-fe/package-lock.json
       - name: Backend tests
-        working-directory: applications/mission-control-server
-        run: mvn test
+        # from the root: the reactor builds the framework libraries the server depends on
+        run: mvn -B test
       - name: Backend coverage summary
         # jacoco's report goal is bound to `test`, so the CSV already exists. Columns are
         # LINE_MISSED ($8) and LINE_COVERED ($9); $4/$5 are instructions, not lines.
@@ -70,7 +70,7 @@ jobs:
         # was the one component with no check beyond "does it tokenise". Warning severity and
         # above, so this gates on things that actually misbehave (unquoted expansions, unused
         # or misspelled variables, subshell state that does not survive) rather than on style.
-        run: shellcheck -S warning mc
+        run: shellcheck -S warning mc deploy/claude-code/claude-agent
 
   # Everything above substitutes the Docker CLI, which pins the argv Mission Control builds but
   # never asks the daemon whether it accepts it. This job is the only thing that can tell, so it
@@ -86,8 +86,10 @@ jobs:
           java-version: '24'
           cache: maven
       - name: Managed MCP lifecycle against a real daemon
-        working-directory: applications/mission-control-server
-        run: mvn -B test -Dgroups=docker -Dsurefire.excludedGroups= -Djacoco.skip=true
+        run: |
+          mvn -q -B install -DskipTests -pl libs/agent-framework-api,libs/agent-framework-hermes,libs/agent-framework-openclaw,libs/agent-framework-claude-code -am
+          cd applications/mission-control-server
+          mvn -B test -Dgroups=docker -Dsurefire.excludedGroups= -Djacoco.skip=true
 
   # The unit suites stub every store and exclude templates from coverage, so a page that
   # renders NaN, opens the browser's confirm() or drifts from the header convention passes
@@ -118,7 +120,6 @@ jobs:
           cp -r applications/mission-control-fe/dist/mission-control/browser applications/mission-control-server/src/main/resources/static
           rm -f applications/mission-control-server/src/main/resources/static/config.js
       - name: Package
-        working-directory: applications/mission-control-server
         run: mvn -q -B package -DskipTests -Djacoco.skip=true
       - name: Start
         working-directory: applications/mission-control-server

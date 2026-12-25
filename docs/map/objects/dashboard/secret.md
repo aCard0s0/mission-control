@@ -4,7 +4,7 @@ cluster: dashboard
 universe: live
 status: verified
 verified: main @ 976a9c9 · 2026-08-28
-entity: applications/mission-control-server/src/main/java/io/hermes/missioncontrol/secrets/SecretsAtRest.java
+entity: applications/mission-control-server/src/main/java/missioncontrol/secrets/SecretsAtRest.java
 ---
 
 # Secret
@@ -86,4 +86,4 @@ shapes stay with their owners.
 
 ## See
 
-- Source: `applications/mission-control-server/src/main/java/io/hermes/missioncontrol/secrets/`
+- Source: `applications/mission-control-server/src/main/java/missioncontrol/secrets/`

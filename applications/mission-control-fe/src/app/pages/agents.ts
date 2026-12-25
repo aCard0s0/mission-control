@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { Router, RouterLink } from '@angular/router';
 import { AgentStore } from '../core/store/agent-store';
 import { ContainerStore } from '../core/store/container-store';
+import { FrameworkStore } from '../core/store/framework-store';
 import { TerminalRequestStore } from '../core/store/terminal-request-store';
 import { AgentProfile } from '../core/models';
 import { agentSessionCommand } from '../core/hermes-commands';
@@ -27,12 +28,17 @@ export class AgentsPage {
   protected readonly agents = inject(AgentStore);
   protected readonly containers = inject(ContainerStore);
   protected readonly terminal = inject(TerminalRequestStore);
+  private readonly frameworks = inject(FrameworkStore);
   private readonly router = inject(Router);
 
   protected readonly ago = ago;
   protected readonly createOpen = signal(false);
 
-  protected readonly agentCommand = agentSessionCommand;
+  /** What the shell shortcut will type; undefined when it opens a plain shell. */
+  protected agentCommand(name: string): string | undefined {
+    return agentSessionCommand(
+      name, this.frameworks.presentation(this.containers.selected()?.framework));
+  }
 
   protected readonly totals = computed(() => {
     const as = this.agents.forSelectedContainer();

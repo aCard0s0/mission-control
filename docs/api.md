@@ -1,7 +1,8 @@
 # Mission Control — Backend API
 
 Base: same origin as the dashboard (combined image) or `MC_API_BASE_URL`.
-All responses are JSON. Errors: `{ "error": "<message>" }` with 400 / 404 / 409 / 502 (docker) / 503.
+All responses are JSON. Errors: `{ "error": "<message>" }` with 400 / 404 / 405 / 409 / 502 (docker) / 503.
+A 405 carries an `Allow` header naming the methods the path does take.
 A request the daemon itself rejects (a malformed image reference, an unacceptable body) is a 400, not a
 502 — 502 is reserved for the daemon or its registry failing, including rejected registry credentials.
 
@@ -15,7 +16,7 @@ curl -H "Authorization: Bearer $(./mc token)" http://localhost:8480/api/containe
 ```
 
 A request whose `Host` is neither loopback nor named in `MC_CORS_ORIGINS` is a 403, whatever it
-carries.
+carries. `POST /mcp` takes the same bearer token — see [MCP endpoint](#mcp-endpoint--the-api-as-two-tools-for-agents).
 
 ## Meta
 
@@ -39,10 +40,11 @@ carries.
 
 | Method & path | Body / params | Notes |
 |---|---|---|
-| `GET /api/containers` | `?hostId=`, `?all=true` | filtered by `MC_CONTAINER_FILTER` unless `all`; skips unreachable hosts. `imageDigest` is the registry manifest digest of the image the container runs, or null when it was never pulled from a registry — the only evidence that a container on a floating tag such as `latest` is behind. `release` is the Hermes release the image carries (`2026.8.19`, from `hermes_cli/__init__.py`, read once per image over exec), or null when the container is not running or the image does not say — what the UI shows in place of a floating tag. `ports` lists the container ports the daemon publishes on the host (`{ containerPort, hostIp, hostPort }`, one row per container port, the IPv4 row when an all-interfaces bind is listed twice) — read from the listing, never remembered, so a port mapped by hand counts the same as one a deploy asked for |
+| `GET /api/frameworks` | — | the agent frameworks this build can deploy: `[{ id, label, image, capabilities, isDefault, presentation }]`. `image` is the repository a deploy of that framework uses (`MC_HERMES_IMAGE`, `MC_OPENCLAW_IMAGE`, `MC_CLAUDE_CODE_IMAGE`). `capabilities` is the subset of `SETUP`, `CRON`, `WEBHOOKS`, `SKILLS`, `MCP`, `SESSIONS`, `SESSION_DELETE`, `PAUSE`, `LOGS`, `CLONE`, `AUXILIARY_MODEL` the framework's library implements — an agent route outside it answers **501** with the reason, so the UI hides what it cannot do rather than offering it. `isDefault` marks `MC_DEFAULT_FRAMEWORK`. `presentation` is `{ defaultSession, namedSession, soulFile, memoryFile, configFile, configEditable, providers, keyOptional }`: the command that opens an agent in a shell (`{name}` stands for its name; null for a plain shell), the names of its three documents, whether `PUT …/config` works, the provider keys it can run on (empty: any), and whether it can be created without an API key. |
+| `GET /api/containers` | `?hostId=`, `?all=true` | a container is in the fleet when its image is one a framework deploys; `MC_CONTAINER_FILTER` is the fallback only when no image is configured; `all` bypasses both. `framework` is the id of the agent framework the container runs — its `mc.framework` label, else its image, else `MC_DEFAULT_FRAMEWORK`; skips unreachable hosts. `imageDigest` is the registry manifest digest of the image the container runs, or null when it was never pulled from a registry — the only evidence that a container on a floating tag such as `latest` is behind. `release` is the Hermes release the image carries (`2026.8.19`, from `hermes_cli/__init__.py`, read once per image over exec), or null when the container is not running or the image does not say — what the UI shows in place of a floating tag. `ports` lists the container ports the daemon publishes on the host (`{ containerPort, hostIp, hostPort }`, one row per container port, the IPv4 row when an all-interfaces bind is listed twice) — read from the listing, never remembered, so a port mapped by hand counts the same as one a deploy asked for |
 | `GET /api/containers/{hostId}/{id}/stats` | — | one-shot sample; `rxBytes`/`txBytes` are cumulative — clients compute rates. `ramMb` excludes the reclaimable page cache, matching what `docker stats` reports rather than raw `memory_stats.usage`. 503 if the daemon returns no sample; a stopped container is a sample of zeros, not an error. |
 | `GET /api/containers/{hostId}/{id}/logs` | `?tail=100` (max 500) | container-scoped `{ ts, level, source, msg }`; multiline frames are split, empty records dropped, and explicit severity preserved |
-| `POST /api/containers` | `{ hostId, name, version?, profiles?, memoryMb?, cpus?, ports?, env?, mounts?, defaultTemplateId? }` | creates + starts `MC_HERMES_IMAGE:version`, waits for default-profile initialization, then creates each requested named profile. `defaultTemplateId` names a [profile template](#profile-templates--reusable-agent-blueprints-dashboard-owned) to apply to the `default` profile once the gateway is ready — its model settings, key, soul, memory, working dir, skills, MCP servers and guides; an unknown id is 404 before anything is created, and a blueprint that fails rolls the container and volume back like any other step. `version` is validated as an image tag (same rule as the update endpoint) — blank or absent means `latest`. `memoryMb`/`cpus` cap the container; absent means the [Hermes recommendation](https://hermes-agent.nousresearch.com/docs/user-guide/docker) of 2048 MB / 2 cores, never *no* limit. Both are refused below the vendor minimum (1024 MB, 1 core). The ceiling is create-time and is carried onto the replacement by an image update. `ports` (`{ containerPort, hostPort, hostIp? }`, a blank `hostIp` binds `127.0.0.1`), `env` (`{ key, value }`) and `mounts` (`{ source, target, readOnly }`) are the operator's **host access** — create-time, applied to the gateway container only, carried by an image update; a mount of the Docker socket, or onto `/opt/data` or `/opt/hermes`, is 400 with the reason. A writable mount widens `HERMES_WRITE_SAFE_ROOT` unless the request sets it. Every deploy also maps `host.docker.internal` to the host gateway and gives `/dev/shm` 1 GB. Any failure rolls back the container and managed volume; an existing same-name volume returns 409. A gateway that never reports ready is 503, not 500. |
+| `POST /api/containers` | `{ hostId, name, version?, profiles?, memoryMb?, cpus?, ports?, env?, mounts?, defaultTemplateId?, framework? }` | `framework` is an id from `GET /api/frameworks`; absent means `MC_DEFAULT_FRAMEWORK`, unknown is 400. It picks the image, the data mount, the gateway command and the readiness check, and is stamped on the container as the `mc.framework` label; the data volume is `mc-<framework>-<name>`. Creates + starts that framework's image at `version`, waits for default-profile initialization, then creates each requested named profile. `defaultTemplateId` names a [profile template](#profile-templates--reusable-agent-blueprints-dashboard-owned) to apply to the `default` profile once the gateway is ready — its model settings, key, soul, memory, working dir, skills, MCP servers and guides; an unknown id is 404 before anything is created, and a blueprint that fails rolls the container and volume back like any other step. `version` is validated as an image tag (same rule as the update endpoint) — blank or absent means `latest`, which a Claude Code image built by `./mc` does not have: name its release. `memoryMb`/`cpus` cap the container; absent means the [Hermes recommendation](https://hermes-agent.nousresearch.com/docs/user-guide/docker) of 2048 MB / 2 cores, never *no* limit. Both are refused below the vendor minimum (1024 MB, 1 core). The ceiling is create-time and is carried onto the replacement by an image update. `ports` (`{ containerPort, hostPort, hostIp? }`, a blank `hostIp` binds `127.0.0.1`), `env` (`{ key, value }`) and `mounts` (`{ source, target, readOnly }`) are the operator's **host access** — create-time, applied to the gateway container only, carried by an image update; a mount of the Docker socket, or onto a path the framework reserves (Hermes: `/opt/data`, `/opt/hermes`; OpenClaw: `/home/node/.openclaw`, `/app`; Claude Code: `/data`, `/usr/local`), is 400 with the reason. On Hermes a writable mount widens `HERMES_WRITE_SAFE_ROOT` unless the request sets it. Every deploy also maps `host.docker.internal` to the host gateway and gives `/dev/shm` 1 GB. Any failure rolls back the container and managed volume; an existing same-name volume returns 409. A gateway that never reports ready is 503, not 500. |
 | `POST /api/containers/{hostId}/{id}/start` | — | |
 | `POST /api/containers/{hostId}/{id}/stop` | — | 10s graceful timeout. 409 while a profile inside is still being created (`creatingProfiles` on the activity route): the stop would fail that create and roll the profile back |
 | `POST /api/containers/{hostId}/{id}/update` | `{ version, ports?, env?, mounts? }` | recreates the container on another tag, reusing its data volume, and returns the **new** `{ id }`. Pulls first, then stops, parks the old container aside, creates the replacement under the same name/labels/networks, and only removes the parked original once readiness passes — a failure restores it. Never re-seeds profiles and never touches the volume. `ports`, `env` and `mounts` are **host access** in the deploy's shape and under its rules (a Docker-socket mount, or one onto `/opt/data` or `/opt/hermes`, is 400), laid over what the container already has: a port asked for again is remapped rather than bound twice, a variable replaces the line carrying its key, a writable mount widens `HERMES_WRITE_SAFE_ROOT` unless the request sets it; nothing is removed. With any of them present the tag the container already runs is a legitimate `version` — the recreate is the point. 400 if the container is not Mission Control-managed or runs another image; 409 if it already runs that tag and nothing was asked for. Also 409 while a profile inside is still being created, for the same reason as `stop`. Held open through readiness, so it can take minutes on a cold pull. |
@@ -90,7 +92,13 @@ External entries use `transport + url + headers`; stdio entries use
 `set/recoverable` flags. Raw Compose YAML, bind mounts, Docker socket mounts,
 host networking, privileged mode, devices, and capabilities are not accepted.
 
-## Agents — Hermes profiles read through `docker exec`
+## Agents — profiles read through `docker exec`
+
+Every route below is served by the library of the framework the container runs. The shapes are
+Hermes' — it was the first — and another framework maps its own nouns onto them (an OpenClaw
+*agent* is a profile; `main` is `default`. A Claude Code agent is a `CLAUDE_CONFIG_DIR`; its soul
+is `CLAUDE.md`). What a framework has no equivalent for answers
+**501** with a one-line reason; `GET /api/frameworks` says up front which surfaces exist.
 
 | Method & path | Body / params | Notes |
 |---|---|---|
@@ -124,9 +132,11 @@ host networking, privileged mode, devices, and capabilities are not accepted.
 | `GET  …/{containerId}/auth-providers` | — | which vendors this **container** holds credentials for. Container-scoped, not per profile: credentials live in the data volume, so it answers from the `default` profile and takes no name. Each row carries `providerKey` — the `/api/providers` key that login serves (`nous`, `openai-codex`) — or null for a login the picker cannot point a profile at |
 | `GET  …/{name}/skills/{skillName}/content` | — | `{ name, path, body, files }` — the skill's own markdown, plus the other files in its directory |
 | `PUT  …/{name}/skills/{skillName}/content` | `{ body }` | rewrites that markdown |
-| `GET  …/{name}/sessions` | — | recorded conversations, read from the profile's own SQLite store |
-| `GET  …/{name}/sessions/{sessionId}` | — | that conversation's messages, passed through as raw JSON |
+| `GET  …/{name}/sessions` | — | → `{ sessions, total, archived, limit, offset }` — recorded conversations, newest first, read from the profile's own SQLite store. `?limit=200` (1–500, anything else is a 400) and `?offset=0` page through them. `total` counts the unarchived sessions paging reaches, so `offset + sessions.length < total` means there are older ones; `archived` counts the sessions this listing never returns. **Was a bare array capped at 200** |
+| `GET  …/{name}/sessions/{sessionId}` | — | that conversation's messages, passed through as raw JSON. Active messages only, and at most 4000 — a longer conversation is cut without saying so |
 | `DELETE …/{name}/sessions/{sessionId}` | — | forgets one conversation |
+| `GET  …/{name}/sessions/export` | — | every session of the profile as one `application/x-ndjson` download — archived sessions, inactive messages and every column of both tables, with none of the caps above. Line 1 is `{ type: "export", exportedAt, profiles: { name: count }, sessions }`; then one `{ type: "session", profile, session, messages }` per session (BLOB columns as hex); the last line is `{ type: "end", sessions, complete: true }`. A failure after the first byte cannot change the status, so it is written as a last line `{ type: "error", error, sessions }` instead — **a file with no `end` line is not a complete backup**. A container that cannot be reached at all is an ordinary 503 |
+| `GET  …/{containerId}/sessions/export` | — | the same stream for every profile in the container — what to take before deleting it |
 
 Every agent DTO also carries `gateway`: the profile's own view of itself out of
 `gateway_state.json` — `state`/`desiredState` (which differ while it drains),
@@ -258,7 +268,7 @@ association could propagate to it without a re-push either way.
 
 | Method & path | Body | Notes |
 |---|---|---|
-| `GET /api/credentials` | — | by name, `NOCASE` — this list is a dropdown, so an option that moves when an unrelated row is renamed makes the picker unreadable |
+| `GET /api/credentials` | — | by name, `NOCASE` — this list is a dropdown, so an option that moves when an unrelated row is renamed makes the picker unreadable. A secret entry carries `problem`: what a provider answered the last time Mission Control used that key (`rejected by openai-api (HTTP 401), checked …`), or null. Null means nothing is known, not that the key works — only the keys the model-catalog refresh borrows (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`) are ever sent anywhere, only a 401/403 sets it, and it is held in memory, so it is re-established about a minute after a restart |
 | `POST /api/credentials` | `{ name, description?, entries?: [{ key, value, secret }] }` | `name` is `NOCASE UNIQUE`. Each `key` must match `[A-Z][A-Z0-9_]{1,63}` — the strict `.env` form, not the looser MCP env-key rule, because a `.env` is the only place these land. Max 32 entries. A blank value on a *new* secret is a 400, not a save that stored nothing |
 | `PUT /api/credentials/{id}` | same body | replaces the entry list — an entry left out is one the editor deleted, so there is no `clear` flag. A blank secret keeps and re-seals the stored envelope; one this key can no longer open is preserved, never overwritten. 404 rather than an insert |
 | `DELETE /api/credentials/{id}` | — | idempotent, and reaches nothing |
@@ -347,7 +357,7 @@ and drops the old table. Not to be confused with `/api/providers`, which is the 
 
 | Method & path | Body / params | Notes |
 |---|---|---|
-| `GET /api/inference-endpoints` | — | probe resolves status **and** `kind` (10s cache); `version` is null for `openai` |
+| `GET /api/inference-endpoints` | — | probe resolves status **and** `kind` (10s cache); `version` is null for `openai`. On `error`, `kind` is null and `detail` lists every request the probe made, once each — `GET /api/version returned HTTP 404; GET /v1/models returned HTTP 404` means something else is listening on that port, a single `connection refused` means nothing is |
 | `POST /api/inference-endpoints` | `{ name, url }` | http(s) urls only; duplicates rejected; a server that is down is still registered |
 | `POST /api/inference-endpoints/{id}/check` | — | fresh probe |
 | `DELETE /api/inference-endpoints/{id}` | — | |
@@ -371,7 +381,7 @@ is the other half of that.
 
 | Method & path | Params | Notes |
 |---|---|---|
-| `GET /api/images/tags` | `?hostId=`, `?remote=true` | tags of `MC_HERMES_IMAGE` from the host's image store merged with the registry's published tags, newest first. `repository` is always the bare repository — a tag on `MC_HERMES_IMAGE` is stripped, so it still matches the `image` every container DTO reports. |
+| `GET /api/images/tags` | `?hostId=`, `?remote=true`, `?framework=` | `framework` picks whose image (absent: `MC_DEFAULT_FRAMEWORK`). Tags of that framework's image (`MC_HERMES_IMAGE`, `MC_OPENCLAW_IMAGE`, `MC_CLAUDE_CODE_IMAGE`) from the host's image store merged with the registry's published tags, newest first. `repository` is always the bare repository — a tag on `MC_HERMES_IMAGE` is stripped, so it still matches the `image` every container DTO reports. |
 
 Returns `{ repository, tags, entries, newest, registryStatus, registryDetail, registryCheckedAt }`.
 `tags` is every known tag as a flat list; `entries` is the same order as
@@ -655,6 +665,105 @@ an agent to reach for a skill that then failed to deploy is worse than not menti
 frontmatter is generated rather than authored — `HermesSkills.parseSkillMeta` has to parse it,
 and a description containing a colon would otherwise produce a skill hermes cannot read. A
 redeploy overwrites that file, so an edit made to it on the agent does not survive.
+
+## MCP endpoint — the API as two tools, for agents
+
+| Method & path | Notes |
+|---|---|
+| `POST /mcp` | JSON-RPC 2.0 over MCP Streamable HTTP. Same bearer token and `Host` rule as every route above |
+
+**Stateless.** Every request stands alone: the answer is a JSON body — no SSE stream, no
+`Mcp-Session-Id`, nothing remembered between calls — so `tools/list` works cold, without a prior
+`initialize`, and a restart or a second replica loses nothing. `GET` and `DELETE` are 405. A
+notification (no `id`) is a 202; a malformed body is a JSON-RPC error with HTTP 400, never a 5xx.
+A JSON-RPC batch array is refused (`-32600`). The `MCP-Protocol-Version` header is not read: with
+no session there is no negotiated version to hold a request to, so a value this server does not
+know is answered like any other rather than with the 400 the 2025-06-18 transport asks for.
+
+Methods served: `initialize` (echoes the client's `protocolVersion` when supported, else the
+newest; capabilities are `tools` only), `notifications/*`, `ping`, `tools/list`, `tools/call`. An
+unknown method is `-32601`. There are no resources and no prompts.
+
+**Two tools, not one per route.** The whole API above is reached through a gateway:
+
+| Tool | Arguments | Returns |
+|---|---|---|
+| `api_reference` | `{ query? }` | the live `METHOD path` routes matching `query`, then this document's sections that do. A query of several words matches what holds all of them, or any of them when nothing holds all. No query: the overview, the section index and every live route |
+| `api_call` | `{ method, path, query?, body? }` | `HTTP <status>` and the response body as text. `isError` is set at status ≥ 400. The body is capped at 100,000 characters and says so when it is cut. The two `…/sessions/export` routes are refused: a whole history would be cut at that cap, so an agent pages `…/sessions` with `limit`/`offset` instead and checks its count against `total` |
+
+An agent reads `api_reference`, then calls `api_call` — `{ "method": "POST", "path": "/api/prompts",
+"body": { "title": "t", "body": "b" } }` is exactly `POST /api/prompts` above. The call goes back
+into this same server over loopback carrying the caller's own `Authorization` header, so every
+validation rule, error status and 401 is the controller's, not a copy of it.
+
+Guards on `api_call`, whatever the mode:
+
+- `path` must start `/api/`, is printable ASCII only, and may not contain `..`, `//`, a `.`
+  segment, `\`, `%`, `;`, `?` or `#` — query parameters go in `query`. The caller never supplies a
+  scheme or host. `/ws/terminal`, `/health`, `/config.js` and actuator are therefore unreachable
+  through it.
+- `method` is one of `GET`, `POST`, `PUT`, `PATCH`, `DELETE`.
+- `GET …/webhooks/{route}/secret` is refused: the one route whose purpose is to hand back a secret.
+  `POST …/webhooks/{route}/test` masks that secret if hermes prints it, and an MCP server's test
+  error has the server's own header and environment values taken out — on every caller, not only
+  this one.
+- A profile's `configYaml` is redacted in every answer, on the listing and on the ~20 writes that
+  return a profile. The file holds MCP header and environment values in cleartext — an operator's
+  inline ones, and the catalog's and templates' stored secrets, which connecting decrypts into it.
+  Over MCP it is re-rendered from its parsed form: comments gone (a stock file is ~125 KB of them,
+  more than the cap; redacted it is ~4 KB), and `<redacted-by-mission-control>` in place of every
+  value under a `headers`, `env` or `environment` block, every string under a key named like a
+  secret (`api_key`, `…token`, `…secret`, `password`, `authorization`, …) and the credentials
+  inside a URL. A `${NAME}` reference is left as it is. A file that does not parse is `null`.
+  The gateway marks its loopback request with `X-MC-Via-Mcp`, a header `api_call` gives the
+  caller no way to set or drop; the dashboard still gets the file byte for byte.
+- A write whose body contains that placeholder is refused, so a config read here cannot be saved
+  back over the real values. A profile whose config holds secrets therefore cannot be replaced
+  whole through `PUT …/config` from an agent; its settings are changed through their own routes.
+- The redaction goes by position and key name. A secret under a key that says nothing, or inside
+  an `args` list, is not recognised.
+
+`MC_MCP_MODE` picks how much of that is open: `full` (default), `read` — `GET` only, every other
+method refused by the tool — or `off`, where `/mcp` answers 404 as if it did not exist.
+
+```bash
+claude mcp add --transport http mission-control http://localhost:8080/mcp \
+  --header "Authorization: Bearer $(./mc token)"
+
+curl -s -H "Authorization: Bearer $(./mc token)" -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' http://localhost:8080/mcp
+```
+
+**Whoever holds the token already owns the host**, because `POST /api/containers` mounts and
+`/ws/terminal` execs; the gateway adds no reach the token did not have.
+
+**`read` is a guard rail, not access control.** It stops a cooperative agent's `api_call` from
+mutating anything, and that is all: the agent still carries the full `MC_AUTH_TOKEN`, so one that
+also has a shell or an HTTP tool can `curl -X POST` the REST API directly. What `read` mode
+returns — logs, session histories — is text other parties wrote, so do not count on it to contain
+an agent that reads untrusted content. A separate read-only token would be the real boundary and
+does not exist yet.
+
+A write that outlives the client's own timeout still completes: the server holds a call for up to
+10 minutes, a client may give up sooner, and `notifications/cancelled` is accepted and ignored.
+The tool description and `instructions` tell the agent to `GET` the resource before sending a
+write again.
+
+At most 32 `api_call`s run at once; the next is refused with a tool error rather than queued,
+because each holds one server thread while its loopback request needs another.
+
+**Why a gateway over the REST API rather than a tool per route.** ~150 hand-declared tools would
+be a second copy of this document that drifts the first time a route is renamed, and would
+re-state each controller's validation in a schema that can only be a subset of it. Two tools
+over the real routes cannot drift, and a route added here is reachable the same day with no MCP
+change. `api_reference` reads the `docs/api.md` bundled into the jar, so changing this file
+changes what an agent is told.
+
+**Why a hand-rolled controller rather than a framework transport.** `AccessToken` guards by
+handler type, so a plain `@RestController` is closed by default. Spring AI's WebMVC transport
+registers a `RouterFunction`, which that interceptor would let through unauthenticated. With two
+tools the protocol is five methods; the SDK is test-scope only, where it drives the booted app
+as a client.
 
 ## Roadmap (not implemented)
 

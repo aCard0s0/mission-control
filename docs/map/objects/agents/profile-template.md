@@ -4,7 +4,7 @@ cluster: agents
 universe: live
 status: verified
 verified: claude/hermes-openai-api-key @ 6b6a014 · 2026-09-05
-entity: applications/mission-control-server/src/main/java/io/hermes/missioncontrol/agents/templates/
+entity: applications/mission-control-server/src/main/java/missioncontrol/agents/templates/
 ---
 
 # Profile template
@@ -110,5 +110,5 @@ see [provider](../models/provider-registry.md), "When hermes renames a key".
 
 ## See
 
-- Source: `applications/mission-control-server/src/main/java/io/hermes/missioncontrol/agents/templates/`
+- Source: `applications/mission-control-server/src/main/java/missioncontrol/agents/templates/`
 - Key rotation (`MC_SECRET_KEY_PREVIOUS`): `docs/architecture.md`, environment variables

@@ -1,3 +1,5 @@
+import { ApiFramework } from '../core/hermes-api';
+import { HERMES_PRESENTATION } from '../core/hermes-commands';
 import {
   AgentProfile, CronJob, DockerHost, Gateway, HermesContainer, McpCatalogServer, McpServer,
   ProfileTemplate, SkillRef,
@@ -20,10 +22,38 @@ const HERMES_IMAGE = 'nousresearch/hermes-agent';
 
 export const container = (id: string, patch: Partial<HermesContainer> = {}): HermesContainer => ({
   id, name: id, shortId: id.slice(0, 4), hostId: 'dh-local', status: 'running',
-  image: HERMES_IMAGE, version: 'v2026.7.20', imageDigest: null, release: null, startedAt: 1,
+  framework: 'hermes', image: HERMES_IMAGE, version: 'v2026.7.20', imageDigest: null, release: null, startedAt: 1,
   cpu: 0, ram: 512, ramTotal: 4096, disk: 2, diskTotal: 0, netIn: 0, netOut: 0,
   cpuHist: [], ramHist: [], netHist: [], published: [], ...patch,
 });
+
+/** The two frameworks as `GET /api/frameworks` serves them: Hermes does everything, OpenClaw
+ *  only skills, MCP and logs. */
+export const FRAMEWORKS: ApiFramework[] = [
+  {
+    id: 'hermes', label: 'Hermes', image: HERMES_IMAGE, isDefault: true,
+    capabilities: ['SETUP', 'CRON', 'WEBHOOKS', 'SKILLS', 'MCP', 'SESSIONS', 'SESSION_DELETE',
+      'PAUSE', 'LOGS', 'CLONE', 'AUXILIARY_MODEL'],
+    presentation: HERMES_PRESENTATION,
+  },
+  {
+    id: 'openclaw', label: 'OpenClaw', image: 'openclaw/openclaw', isDefault: false,
+    capabilities: ['SKILLS', 'MCP', 'LOGS'],
+    presentation: {
+      ...HERMES_PRESENTATION, defaultSession: null, namedSession: null,
+      configFile: 'openclaw.json', configEditable: false,
+    },
+  },
+  {
+    id: 'claude-code', label: 'Claude Code', image: 'localhost/claude-code', isDefault: false,
+    capabilities: ['SKILLS', 'MCP', 'SESSIONS'],
+    presentation: {
+      defaultSession: 'claude-agent default', namedSession: 'claude-agent {name}',
+      soulFile: 'CLAUDE.md', memoryFile: 'MEMORY.md', configFile: 'settings.json',
+      configEditable: false, providers: ['anthropic'], keyOptional: true,
+    },
+  },
+];
 
 export const dockerHost = (id: string, patch: Partial<DockerHost> = {}): DockerHost => ({
   id, name: id, url: `tcp://${id}:2375`, kind: 'remote', status: 'connected',

@@ -73,9 +73,9 @@ services:
       # Unauthenticated /healthz and /metrics on [::]:9002, reachable from the
       # compose network only — never published.
       TS_ENABLE_HEALTH_CHECK: "true"
-      # e.g. --advertise-tags=tag:server when the auth key is untagged. The node
-      # deployed today is UNTAGGED, so acl.hujson's tag:server rule does not
-      # match it and its key expires — see docs/deployment-tailscale.md.
+      # --advertise-tags=tag:server tags the node on a fresh authentication.
+      # Untagged, acl.hujson's tag:server rule does not match it and its key
+      # expires — see docs/deployment-tailscale.md.
       TS_EXTRA_ARGS: ${TS_EXTRA_ARGS:-}
       # Go runtime ceilings, and they are what make mem_limit below survivable.
       #
@@ -98,6 +98,13 @@ services:
       # cost of a machine-sized runtime.
       GOMEMLIMIT: ${TS_GOMEMLIMIT:-128MiB}
       GOMAXPROCS: ${TS_GOMAXPROCS:-2}
+    # serve-https.json's :9119 route proxies to an Agent's own dashboard, which
+    # is published on the docker HOST, not on this compose network. Docker
+    # Desktop resolves the name unaided and reaches a 127.0.0.1 bind through it;
+    # a Linux daemon needs this mapping, and there the Agent's port must bind
+    # the bridge address — a loopback bind is not reachable from a container.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - tailscale-state:/var/lib/tailscale
       # A DIRECTORY, not ./tailscale/serve-https.json:/config/serve.json.
@@ -157,10 +164,14 @@ services:
       - "8080"
     environment:
       MC_CONTAINER_FILTER: hermes
+      # built by `./mc build claude-code`; a registry name when a remote host deploys it
+      MC_CLAUDE_CODE_IMAGE: ${MC_CLAUDE_CODE_IMAGE:-localhost/claude-code}
       MC_SECRET_KEY: ${MC_SECRET_KEY:?set by ./mc}
       MC_SECRET_KEY_PREVIOUS: ${MC_SECRET_KEY_PREVIOUS:-}
       # Required on every API call and terminal. `./mc token` prints it.
       MC_AUTH_TOKEN: ${MC_AUTH_TOKEN:?set by ./mc}
+      # POST /mcp for agents: full (default), read (GET only) or off (404).
+      MC_MCP_MODE: ${MC_MCP_MODE:-full}
       # The origin this app is SERVED from has to be in its CORS allowlist.
       # Spring answers 403 to any request with an unlisted Origin before the
       # handler runs, and browsers attach Origin to every non-GET request —

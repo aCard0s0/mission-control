@@ -139,6 +139,7 @@ export interface HermesContainer {
   shortId: string;
   hostId: string;              // DockerHost this container runs on
   status: ContainerStatus;
+  framework: string;              // agent framework id; '' when the backend did not say
   image: string;
   version: string;
   imageDigest: string | null;     // registry digest of the image it runs, null if never pulled
@@ -273,6 +274,7 @@ export interface CredentialEntry {
   secret: boolean;
   set: boolean;                   // a value is stored
   recoverable: boolean;           // the stored value still decrypts
+  problem?: string | null;        // what a provider said against it; null is "nothing known"
 }
 
 /**
@@ -603,6 +605,14 @@ export interface SessionInfo {
   startedAt: number;
   messages: number;
   status: 'open' | 'closed';
+}
+
+/** A page of sessions and what it leaves out — `total` is every unarchived session in the
+ *  store, so a list shorter than it has more to load. */
+export interface SessionPage {
+  sessions: SessionInfo[];
+  total: number;
+  archived: number;
 }
 
 /** One turn in a session's chat history (from the agent's state.db messages table). */

@@ -20,39 +20,44 @@ is most of the value.
 | · | Host access | `docker/HostAccess.java` | ports, env and mounts a deploy opens to the host. Create-time; the Docker socket is refused. |
 | · | Published ports | `docker/PublishedPorts.java` | which container ports the daemon maps on the host, read live — what makes a webhook route `published`. |
 | · | Parked container | `docker/ParkedContainerName.java` | `-mc-upgrade-<hex>` leftovers; hidden from the fleet, reachable via `?all=true`. |
-| · | Deployment readiness | `docker/DeploymentReadiness.java` | bounded readiness checks; `hermes gateway status`. |
+| · | Deployment readiness | `docker/DeploymentReadiness.java` | bounded readiness checks; the command is the framework's (`hermes gateway status`, OpenClaw's healthcheck script, `claude --version`). |
+| · | Agent framework | `framework/AgentFramework.java` | the SPI a library implements: `RuntimeSpec` (image, mount, user, gateway argv), bootstrap, readiness, and the surfaces it has. `Capability` is what the UI gates on, `Presentation` what it calls things. |
+| · | Framework registry | `docker/Frameworks.java` | which framework runs in a container: `mc.framework` label, else image, else `MC_DEFAULT_FRAMEWORK`. The only place the server asks. |
 
 ## agents
 
 | | Noun | Owner | One line |
 |---|---|---|---|
-| ✓ | [Profile](agents/profile.md) | `agents/ProfilePaths.java` | **the UI's "Agent"**. Every in-container path and the CLI spelling. |
-| ✓ | [Cron job](agents/cron-job.md) | `agents/HermesCron.java` | read `cron/jobs.json`, write via `hermes cron`. |
-| ✓ | [Webhook subscription](agents/webhook-subscription.md) | `agents/HermesWebhooks.java` | inbound routes. A port is published only when a deploy asks; reachability is read from the daemon. |
+| ✓ | [Profile](agents/profile.md) | `framework/hermes/ProfilePaths.java` | **the UI's "Agent"**. Every in-container path and the CLI spelling. |
+| ✓ | [Cron job](agents/cron-job.md) | `framework/hermes/HermesCron.java` | read `cron/jobs.json`, write via `hermes cron`. |
+| ✓ | [Webhook subscription](agents/webhook-subscription.md) | `framework/hermes/HermesWebhooks.java` | inbound routes. A port is published only when a deploy asks; reachability is read from the daemon. |
 | ✓ | [Profile template](agents/profile-template.md) | `agents/templates/` | the one dashboard-owned noun here. Encrypted secrets. |
-| · | Skill | `agents/HermesSkills.java` | `SkillDto`, `SkillContentDto`. Files under the profile's skills dir. **Not** the [Skill library](dashboard/skill-library.md): this one exists because a container has it. |
-| · | Session | `agents/HermesSessions.java` | conversation history; `SessionDto`. |
-| · | SOUL / config | `agents/{HermesConfigEditor,YamlValues}.java` | the smallest safe edit surface. Config writes go through hermes. |
-| · | Model config | `agents/HermesModelConfig.java` | which provider/model a profile runs; `AuxiliaryModelSpec`. |
-| · | Gateway state | `agents/HermesGatewayState.java` | jobs are stored either way, but nothing fires them when it is down. |
-| · | Gateway log | `agents/HermesGatewayLogs.java` | `/opt/data/logs/gateways/<profile>`, 5 s poll — **not** the container-wide stream. |
+| · | Skill | `framework/hermes/HermesSkills.java` | `SkillDto`, `SkillContentDto`. Files under the profile's skills dir. **Not** the [Skill library](dashboard/skill-library.md): this one exists because a container has it. |
+| · | Session | `framework/hermes/HermesSessions.java` | conversation history; `SessionDto`. |
+| · | SOUL / config | `framework/hermes/{HermesConfigEditor,YamlValues}.java` | the smallest safe edit surface. Config writes go through hermes. |
+| · | Model config | `framework/hermes/HermesModelConfig.java` | which provider/model a profile runs; `AuxiliaryModelSpec`. |
+| · | Gateway state | `framework/hermes/HermesGatewayState.java` | jobs are stored either way, but nothing fires them when it is down. |
+| · | Gateway log | `framework/hermes/HermesGatewayLogs.java` | `/opt/data/logs/gateways/<profile>`, 5 s poll — **not** the container-wide stream. |
 | · | Integration | `agents/api/IntegrationDto.java` | messaging platforms; `MessagingStatusDto`. |
 | · | Outbound webhook | `agents/api/OutboundWebhookDto.java` | opposite direction to the subscription. Route `/outbound`. |
-| ✓ | [Auth provider](models/auth-provider.md) | `agents/HermesSetup.java` | *filed under models — it is one of the four colliding names.* |
-| · | Env catalog / env file | `agents/HermesEnv{Catalog,File}.java` | what a profile's `.env` may carry. |
-| · | Container files | `agents/HermesContainerFiles.java` | **the exec seam.** Every profile file read goes through it. |
-| · | Hermes CLI | `agents/HermesCli.java` | how a `hermes -p <profile>` command is spelled. One home. |
+| ✓ | [Auth provider](models/auth-provider.md) | `framework/hermes/HermesSetup.java` | *filed under models — it is one of the four colliding names.* |
+| · | Env catalog / env file | `framework/hermes/HermesEnv{Catalog,File}.java` | what a profile's `.env` may carry. |
+| · | Container files | `framework/hermes/HermesContainerFiles.java` | **the exec seam.** Every profile file read goes through it. |
+| · | Hermes CLI | `framework/hermes/HermesCli.java` | how a `hermes -p <profile>` command is spelled. One home. |
+| · | Routed surfaces | `agents/Routed{Profiles,Setup,Cron,Webhooks}.java` | the beans controllers hold: resolve the container's framework, delegate. A missing surface is 501. |
+| · | OpenClaw agent | `framework/openclaw/OpenClawProfiles.java` | a profile on OpenClaw: an entry in `openclaw.json`; `main` is `default`. MCP servers, keys and logs are container-wide. No cron, webhooks, setup, sessions, pause or clone. |
+| · | Claude Code agent | `framework/claudecode/ClaudeCodeProfiles.java` | a profile on Claude Code: one `CLAUDE_CONFIG_DIR` under `/data/profiles`. Files directly, MCP servers through `claude mcp`, sessions read-only through `sessions.js`. Image: `deploy/claude-code`. |
 | · | Agent lifecycle | `agents/AgentLifecycle.java` | create/remove a profile; `agent-removal.ts` on the FE. |
-| · | Profile MCP tool counts | `agents/HermesProfileMcp.java` | in-memory cache, **and a `ContainerIdListener`** — repointed on upgrade like the two tables. |
+| · | Profile MCP tool counts | `framework/hermes/HermesProfileMcp.java` | in-memory cache, **and a `ContainerIdListener`** — repointed on upgrade like the two tables. |
 
 ## models
 
 | | Noun | Owner | One line |
 |---|---|---|---|
-| ✓ | [Provider](models/provider-registry.md) | `agents/ModelProviderRegistry.java` | `/api/providers`. Compiled-in vendor list. Mirrors hermes' own. |
+| ✓ | [Provider](models/provider-registry.md) | `framework/ModelProviderRegistry.java` | `/api/providers`. Compiled-in vendor list. Mirrors hermes' own. |
 | ✓ | [Model catalog](models/model-catalog.md) | `models/` | `/api/models`. Model names per vendor. `source` has **three** values. |
 | ✓ | [Inference endpoint](models/inference-endpoint.md) | `inference/` | `/api/inference-endpoints`, table `inference_endpoints`. **A server you run.** |
-| ✓ | [Auth provider](models/auth-provider.md) | `agents/HermesSetup.java` | `…/auth-providers`. Which keys *this container* holds. |
+| ✓ | [Auth provider](models/auth-provider.md) | `framework/hermes/HermesSetup.java` | `…/auth-providers`. Which keys *this container* holds. |
 | · | Endpoint model / running model | `inference/{EndpointModelDto,RunningModelDto}.java` | what an endpoint serves and what is loaded. |
 | · | Pull status | `inference/PullStatusDto.java` | ollama only — `canManageModels` gates the button. |
 | · | Endpoint client | `inference/{Ollama,OpenAiCompat}*.java` | adding a protocol is one bean and nothing else. |
@@ -91,6 +96,7 @@ is most of the value.
 | ✓ | [Guide](dashboard/guide.md) | `skills/SkillGuideController.java` | prose composing several skills + MCP servers. Deploys as an umbrella SKILL.md the agent reads. |
 | ✓ | [Skill group](dashboard/skill-group.md) | `skills/SkillGroupController.java` | how the library is filed: a named set of skills, optionally pointing at the guide that explains it. No deploy. |
 | ✓ | [Prompt group](dashboard/prompt-group.md) | `prompts/PromptGroupController.java` | the same filing over prompts. No guide link — there is no prose object over prompts. |
+| ✓ | [MCP endpoint](dashboard/mcp-endpoint.md) | `mcpendpoint/` | Mission Control served over MCP at `POST /mcp`: two tools over the REST API, stateless, same token. Not the MCP server catalog. |
 | · | Server log buffer | `web/ServerLogBuffer.java` | in-memory ring behind `/api/server/logs`. |
 | · | Runtime config | `web/RuntimeConfigController.java` | `/config.js` from `MC_*` — no rebuild to repoint the FE. |
 | · | App properties | `config/AppProperties.java` | every `MC_*` binding. Table in `architecture.md`. |

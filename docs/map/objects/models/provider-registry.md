@@ -4,7 +4,7 @@ cluster: models
 universe: live
 status: verified
 verified: claude/codex-picker @ 6cc1283 · 2026-09-22
-entity: applications/mission-control-server/src/main/java/io/hermes/missioncontrol/agents/ModelProviderRegistry.java
+entity: libs/agent-framework-api/src/main/java/missioncontrol/framework/ModelProviderRegistry.java
 ---
 
 # Provider
@@ -33,7 +33,7 @@ the old key. The failure that produced is quiet: a profile whose `config.yaml` s
 `OpenAI ✓`, and then fails hermes' runtime resolver with `Unknown provider 'openai'` — which
 the interactive CLI reports as "No inference provider is configured yet — let's fix that".
 
-So the row is `openai-api`, and `normalizeKey` (`agents/ModelProviderRegistry.java:107`) folds
+So the row is `openai-api`, and `normalizeKey` (`framework/ModelProviderRegistry.java:107`) folds
 the retired spelling to it. Every path that writes `model.provider` or resolves an env var
 already goes through that method, and `byKey` does now too, so a blueprint or a live profile
 saved under the old key deploys, is served and masks its key under the new one. The
@@ -58,8 +58,8 @@ the form opens on it and warns instead.
 
 ## Shape
 
-`Provider(key, label, envVar, oauth, hasCatalog)` — `agents/ModelProviderRegistry.java:51`.
-~29 entries, `agents/ModelProviderRegistry.java:60`.
+`Provider(key, label, envVar, oauth, hasCatalog)` — `framework/ModelProviderRegistry.java:51`.
+~29 entries, `framework/ModelProviderRegistry.java:60`.
 
 - `envVar` null means the provider takes no key (OAuth or resolved elsewhere).
 - `hasCatalog` gates whether [Model catalog](model-catalog.md) can list names for it.
@@ -96,5 +96,5 @@ the form opens on it and warns instead.
 
 ## See
 
-- Source: `applications/mission-control-server/src/main/java/io/hermes/missioncontrol/agents/ModelProviderRegistry.java`
+- Source: `framework/ModelProviderRegistry.java`
 - Controller: `agents/web/ProvidersController.java`

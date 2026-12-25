@@ -4,7 +4,7 @@ cluster: models
 universe: live
 status: verified
 verified: main @ 976a9c9 · 2026-08-28
-entity: applications/mission-control-server/src/main/java/io/hermes/missioncontrol/inference/InferenceEndpointService.java
+entity: applications/mission-control-server/src/main/java/missioncontrol/inference/InferenceEndpointService.java
 ---
 
 # Inference endpoint
@@ -74,4 +74,4 @@ Derived per probe — `inference/InferenceEndpointDto.java:4`:
 
 ## See
 
-- Source: `applications/mission-control-server/src/main/java/io/hermes/missioncontrol/inference/`
+- Source: `applications/mission-control-server/src/main/java/missioncontrol/inference/`

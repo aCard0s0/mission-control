@@ -14,14 +14,15 @@
       @if (a.gateway.activeAgents > 0) {
         <span class="chip info mono">{{ a.gateway.activeAgents }} in flight</span>
       }
-      <span class="chip info mono">{{ a.provider }} / {{ a.model }}</span>
+      @if (frameworks.multiple() && framework(); as fw) { <span class="chip off mono">{{ frameworks.label(fw) }}</span> }
+      <span class="chip info mono">{{ a.provider }} / {{ a.model || 'default model' }}</span>
       <button class="btn sm" (click)="openCapture()">save as template</button>
       <button class="btn sm danger ghost" (click)="remove()">delete profile</button>
     </div>
   </div>
 
   <div class="tabbar mono" data-reveal>
-    @for (t of tabs; track t) {
+    @for (t of tabs(); track t) {
       <button class="tab" [class.on]="activeTab() === t" (click)="selectTab(t)">{{ t }}</button>
     }
   </div>
@@ -33,7 +34,7 @@
           <div class="panel-h">ACTIVE CONFIG <span class="spacer"></span><span class="chip off">read-only</span></div>
           <div class="panel-b kv mono">
             <div><span class="k">provider</span><span>{{ a.provider }}</span></div>
-            <div><span class="k">model</span><span>{{ a.model }}</span></div>
+            <div><span class="k">model</span><span>{{ a.model || 'default model' }}</span></div>
             <div><span class="k">api key</span><span>{{ a.apiKeyMasked }}</span></div>
             <div><span class="k">terminal.cwd</span><span>{{ a.cwd }}</span></div>
             <div><span class="k">skills enabled</span><span>{{ enabledSkills() }}</span></div>
@@ -56,14 +57,16 @@
           <div class="panel-h">
             GATEWAY
             <span class="spacer"></span>
-            @if (a.gateway.paused) {
-              <button class="btn sm" [disabled]="pausing()" (click)="resume()">
-                {{ pausing() ? 'resuming…' : 'resume' }}
-              </button>
-            } @else {
-              <button class="btn sm danger ghost" [disabled]="pausing()" (click)="openPause()">
-                {{ pausing() ? 'pausing…' : 'pause' }}
-              </button>
+            @if (can('PAUSE')) {
+              @if (a.gateway.paused) {
+                <button class="btn sm" [disabled]="pausing()" (click)="resume()">
+                  {{ pausing() ? 'resuming…' : 'resume' }}
+                </button>
+              } @else {
+                <button class="btn sm danger ghost" [disabled]="pausing()" (click)="openPause()">
+                  {{ pausing() ? 'pausing…' : 'pause' }}
+                </button>
+              }
             }
           </div>
           <div class="panel-b kv mono">
@@ -107,6 +110,7 @@
           </div>
         </div>
 
+        @if (can('SESSIONS')) {
         <div class="panel" data-reveal>
           <div class="panel-h">SESSIONS <span class="spacer"></span><button class="linklike mono" (click)="selectTab('sessions')">open →</button></div>
           <div class="panel-b">
@@ -114,6 +118,7 @@
               <button class="linklike" (click)="selectTab('sessions')">SESSIONS tab</button>.</p>
           </div>
         </div>
+        }
       </div>
     }
 
@@ -174,30 +179,32 @@
         <div class="panel-h">
           PROFILE FILES
           <span class="spacer"></span>
-          @for (f of ['SOUL.md', 'MEMORY.md', 'config.yaml']; track f) {
-            <button class="tab file-tab" [class.on]="fileView() === f" (click)="fileView.set($any(f))">{{ f }}</button>
+          @for (f of files(); track f.view) {
+            <button class="tab file-tab" [class.on]="fileView() === f.view" (click)="fileView.set(f.view)">{{ f.name }}</button>
           }
-          @if (fileView() === 'SOUL.md') {
+          @if (fileView() === 'soul') {
             @if (soulSaved()) { <span class="chip on">saved ✓</span> }
             <button class="btn sm ghost" [disabled]="!soulDirty() || soulSaving()" (click)="soulDraft.set(a.soul)">revert</button>
             <button class="btn sm primary" [disabled]="!soulDirty() || soulSaving()" (click)="saveSoul()">{{ soulSaving() ? 'saving…' : 'save' }}</button>
-          } @else if (fileView() === 'config.yaml') {
+          } @else if (fileView() === 'config' && presentation().configEditable) {
             @if (configSaved()) { <span class="chip on">saved ✓</span> }
             <button class="btn sm ghost" [disabled]="!configDirty() || configSaving()" (click)="configDraft.set(a.configYaml)">revert</button>
             <button class="btn sm primary" [disabled]="!configDirty() || configSaving()" (click)="saveConfig()">{{ configSaving() ? 'saving…' : 'save' }}</button>
           }
         </div>
         <div class="panel-b">
-          <div class="file-path mono faint">~/.hermes/profiles/{{ a.name }}/{{ fileView() }}</div>
-          @if (fileView() === 'SOUL.md') {
+          @if (fileView() === 'soul') {
             <textarea class="input soul" [ngModel]="soulDraft()" (ngModelChange)="soulDraft.set($event)" spellcheck="false"></textarea>
-            <p class="lock-hint">SOUL.md is the safe edit surface — the agent reloads it on next turn</p>
-          } @else if (fileView() === 'config.yaml') {
+            <p class="lock-hint">{{ presentation().soulFile }} is the safe edit surface — the agent picks it up on its next turn or session</p>
+          } @else if (fileView() === 'config' && !presentation().configEditable) {
+            <pre class="file mono">{{ a.configYaml }}</pre>
+            <p class="lock-hint">read-only — change it from the agent's own session</p>
+          } @else if (fileView() === 'config') {
             <textarea class="input soul" [ngModel]="configDraft()" (ngModelChange)="configDraft.set($event)" spellcheck="false"></textarea>
             <p class="lock-hint">platform tokens (<code>slack</code>, <code>whatsapp</code>, <code>honcho</code>, …) and model overrides (<code>model.default</code> / <code>model.base_url</code>) live here — invalid YAML is rejected by the backend</p>
           } @else {
             <pre class="file mono">{{ a.memoryMd }}</pre>
-            <p class="lock-hint">read-only — edit via <code>hermes -p {{ a.name }} setup</code></p>
+            <p class="lock-hint">read-only — the agent keeps this file itself</p>
           }
         </div>
       </div>
@@ -207,6 +214,9 @@
       <div class="panel" data-reveal>
         <div class="panel-h">
           SESSIONS
+          @if (sessions()?.length) {
+            <span class="faint mono">{{ sessions()!.length }} of {{ sessionsTotal() }}@if (sessionsArchived()) { · {{ sessionsArchived() }} archived not listed }</span>
+          }
           <span class="spacer"></span>
           @if (sessionsLoading()) { <span class="faint">loading…</span> }
           <button class="btn sm ghost" [disabled]="sessionsLoading()" (click)="loadSessions()">refresh</button>
@@ -221,10 +231,15 @@
               <span class="spacer"></span>
               <button class="btn sm ghost" (click)="viewSession(s)">view</button>
               <button class="btn sm ghost" (click)="downloadSession(s)">download</button>
-              <button class="btn sm danger ghost" (click)="deleteSession(s)">delete</button>
+              @if (can('SESSION_DELETE')) {
+                <button class="btn sm danger ghost" (click)="deleteSession(s)">delete</button>
+              }
             </div>
           }
           @if (sessions() !== null && !sessions()!.length) { <p class="dim">No sessions recorded for this agent.</p> }
+          @if ((sessions()?.length ?? 0) < sessionsTotal()) {
+            <button class="btn sm ghost" [disabled]="sessionsLoading()" (click)="loadMoreSessions()">load older sessions</button>
+          }
         </div>
       </div>
     }

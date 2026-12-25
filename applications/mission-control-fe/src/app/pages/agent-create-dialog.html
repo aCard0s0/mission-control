@@ -41,7 +41,7 @@
       }
       @if (apiKeyRequired()) {
         <div class="field">
-          <label for="new-api-key-stored">API key — stored in the profile's .env</label>
+          <label for="new-api-key-stored">API key — {{ keyOptional() ? 'optional: without one, sign in from the agent\'s terminal' : 'stored in the profile\'s .env' }}</label>
           @if (credentialChoices().length) {
             <select class="select" aria-label="saved credential for this provider"
                     [value]="apiKeyCredentialId"
@@ -67,14 +67,16 @@
           }
         </div>
       }
-      <div class="field">
-        <label class="check">
-          <input type="checkbox" [ngModel]="auxOverride" (ngModelChange)="onAuxOverride($event)" />
-          run auxiliary tasks on a different model
-        </label>
-        <p class="lock-hint">compression, summarization, memory flush and the other side tasks.
-          They follow the main model by default — point them at a cheaper one when the main model is expensive.</p>
-      </div>
+      @if (canAux()) {
+        <div class="field">
+          <label class="check">
+            <input type="checkbox" [ngModel]="auxOverride" (ngModelChange)="onAuxOverride($event)" />
+            run auxiliary tasks on a different model
+          </label>
+          <p class="lock-hint">compression, summarization, memory flush and the other side tasks.
+            They follow the main model by default — point them at a cheaper one when the main model is expensive.</p>
+        </div>
+      }
       @if (auxOverride) {
         <div class="row">
           <div class="field">
@@ -97,14 +99,16 @@
           </div>
         }
       }
-      <div class="field">
-        <label for="new-clone-from-copies">clone from — optional, copies config + soul + skills</label>
-        <select id="new-clone-from-copies" class="select" [(ngModel)]="cloneFrom">
-          <option value="">— blank profile —</option>
-          @for (a of agents.forSelectedContainer(); track a.id) { <option [value]="a.id">{{ a.name }}</option> }
-        </select>
-      </div>
-      <p class="lock-hint">equivalent CLI: <code>hermes profile create {{ name || 'my-agent' }}{{ cloneFrom ? ' --clone' : '' }}</code></p>
+      @if (canClone()) {
+        <div class="field">
+          <label for="new-clone-from-copies">clone from — optional, copies config + soul + skills</label>
+          <select id="new-clone-from-copies" class="select" [(ngModel)]="cloneFrom">
+            <option value="">— blank profile —</option>
+            @for (a of agents.forSelectedContainer(); track a.id) { <option [value]="a.id">{{ a.name }}</option> }
+          </select>
+        </div>
+        <p class="lock-hint">equivalent CLI: <code>hermes profile create {{ name || 'my-agent' }}{{ cloneFrom ? ' --clone' : '' }}</code></p>
+      }
       @if (busy()) {
         <p class="lock-hint">the profile is created inside the container, not in this window —
           close it and keep working; progress follows you in the top right.</p>
@@ -116,7 +120,7 @@
       <div class="modal-actions">
         <button class="btn ghost" (click)="closed.emit()">{{ busy() ? 'close' : 'cancel' }}</button>
         <button class="btn primary"
-                [disabled]="busy() || !name.trim() || !main.model || (apiKeyRequired() && !apiKey.trim() && !apiKeyCredentialId) || auxIncomplete()"
+                [disabled]="busy() || !name.trim() || !main.model || apiKeyMissing() || auxIncomplete()"
                 (click)="create()">
           @if (busy()) { <span class="spin" aria-hidden="true"></span> }
           {{ busy() ? 'creating…' : 'create profile' }}

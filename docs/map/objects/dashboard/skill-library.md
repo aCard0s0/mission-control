@@ -4,7 +4,7 @@ cluster: dashboard
 universe: live
 status: verified
 verified: main @ ae0ebd6 · 2026-08-29
-entity: applications/mission-control-server/src/main/java/io/hermes/missioncontrol/skills/
+entity: applications/mission-control-server/src/main/java/missioncontrol/skills/
 ---
 
 # Skill library
@@ -47,15 +47,15 @@ nothing, so a file renamed in the library leaves its old copy on the agent.
 ## The path guard
 
 The relative path of each file is the only string in the application an operator types that
-is then concatenated into a container path. `ProfilePaths.skillFile` (`agents/ProfilePaths.java:63`)
+is then concatenated into a container path. `ProfilePaths.skillFile` (`framework/hermes/ProfilePaths.java:65`)
 owns the rule: **every `/`-separated segment must pass `isValidName` on its own**, which
 turns the existing profile-name whitelist into a per-segment one. `split("/", -1)` keeps
 trailing empties, so `a/` and `a//b` are rejected rather than silently collapsing.
 
-Depth is capped at three (`agents/ProfilePaths.java:49`) because `HermesSkills.listSkillFiles` runs
+Depth is capped at three (`framework/hermes/ProfilePaths.java:51`) because `HermesSkills.listSkillFiles` runs
 `find -maxdepth 3` — a file written deeper is invisible to the call that lists it back.
 
-Every path is resolved **before the first write** (`agents/HermesSkills.java:157`). A path checked
+Every path is resolved **before the first write** (`framework/hermes/HermesSkills.java:157`). A path checked
 as it is written would leave a half-deployed skill behind the rejection, and hermes would
 still try to load it.
 
@@ -77,7 +77,7 @@ the person decides.
 
 The cache key is operator-supplied, so unlike `docker/RegistryTagService` — whose own comment
 says its map only holds because its key is a single configured value — expired entries are
-swept on write, the shape `agents/HermesProfileMcp` uses.
+swept on write, the shape `framework/hermes/HermesProfileMcp` uses.
 
 ## The repository link, and two rules that are not one rule
 
@@ -116,7 +116,7 @@ is refused with **nothing** written — not even the valid `SKILL.md` earlier in
   [skill groups](skill-group.md), which name rows here to file them. A group holds the
   ids, so nothing on a row says which group claims it, and deleting a group leaves the
   row alone.
-- **looks-like-but-is-not:** the **Skill** an agent has (`agents/HermesSkills.java`,
+- **looks-like-but-is-not:** the **Skill** an agent has (`framework/hermes/HermesSkills.java`,
   `SkillDto`), read through from that container's disk and listed on the agent's own Skills
   tab. Different lifetime, different owner: that one exists because a container has it, this
   one exists because an operator kept it. The FE spells the collision out too —
@@ -134,7 +134,7 @@ is refused with **nothing** written — not even the valid `SKILL.md` earlier in
 
 - **Hits:** `SkillRepository`, `SkillController`, `common/Text.java:38` (the `repoUrl` rule, shared
   with the MCP catalog — a change there hits both stores), `HermesProfiles.installSkillFiles`
-  (`agents/HermesProfiles.java:354`), `HermesSkills.writeSkillFiles`/`readSkillFiles`,
+  (`framework/hermes/HermesProfiles.java:368`), `HermesSkills.writeSkillFiles`/`readSkillFiles`,
   `ProfilePaths.skillFile`, `pages/skills.ts`, `pages/skill-deploy-dialog.ts`,
   `core/store/skill-store.ts`, and the `save to library` button on
   `pages/agent-skills-panel.html`.
@@ -158,7 +158,7 @@ is refused with **nothing** written — not even the valid `SKILL.md` earlier in
 
 ## See
 
-- Source: `applications/mission-control-server/src/main/java/io/hermes/missioncontrol/skills/`
-- The container write: `agents/HermesSkills.java:157`
+- Source: `applications/mission-control-server/src/main/java/missioncontrol/skills/`
+- The container write: `framework/hermes/HermesSkills.java:157`
 - Routes and the *why*: [docs/api.md](../../../api.md)
 - The rule this widened: [mission_control_guidelines.md](../../../mission_control_guidelines.md)

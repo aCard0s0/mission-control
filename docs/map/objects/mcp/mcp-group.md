@@ -4,7 +4,7 @@ cluster: mcp
 universe: live
 status: verified
 verified: main @ 7d99214 · 2026-09-03
-entity: applications/mission-control-server/src/main/java/io/hermes/missioncontrol/mcp/McpGroupController.java
+entity: applications/mission-control-server/src/main/java/missioncontrol/mcp/McpGroupController.java
 ---
 
 # MCP group
@@ -62,7 +62,7 @@ Topping up an agent that holds part of the group is the *ordinary* use of this b
 that a failure would paint the normal case red. The operator's question is "is this server on the
 agent?", and the answer is yes either way. The reason reads `already connected`.
 
-**`AgentMcpCatalogService.connectIfAbsent` is what says so** (`agents/AgentMcpCatalogService.java:79`).
+**`AgentMcpCatalogService.connectIfAbsent` is what says so** (`agents/AgentMcpCatalogService.java:82`).
 It reports the case instead of throwing, and `connect` — the single-server route, where an alias
 already there really is a 409 — is the wrapper that turns it back into one. This handler and a
 [guide](../dashboard/guide.md)'s deploy each used to recognise it by matching `getMessage()`
@@ -145,7 +145,7 @@ roster, which is what it is about.
 
 ## See
 
-- Source: `applications/mission-control-server/src/main/java/io/hermes/missioncontrol/mcp/`
+- Source: `applications/mission-control-server/src/main/java/missioncontrol/mcp/`
 - Routes and the *why*: [docs/api.md](../../../api.md)
 - The link it derives from: [MCP agent link](agent-mcp-link.md)
 - The other two groups: [skill group](../dashboard/skill-group.md),

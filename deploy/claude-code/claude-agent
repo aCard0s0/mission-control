@@ -1,0 +1,25 @@
+#!/bin/sh
+# claude-agent [name] [claude args…] — Claude Code as one of this container's agents.
+#
+# An agent is a CLAUDE_CONFIG_DIR: its own settings, login, skills, MCP servers and history.
+set -eu
+
+name="${1:-default}"
+[ $# -eq 0 ] || shift
+
+case "$name" in
+  [!a-zA-Z0-9]* | *[!a-zA-Z0-9_.-]*) echo "claude-agent: invalid agent name" >&2; exit 2 ;;
+esac
+
+CLAUDE_CONFIG_DIR="/data/profiles/$name"
+[ -d "$CLAUDE_CONFIG_DIR" ] || { echo "claude-agent: no such agent: $name" >&2; exit 1; }
+export CLAUDE_CONFIG_DIR
+
+# the directory Mission Control saved, else a mounted repository, else the shared workspace
+dir="$(cat "$CLAUDE_CONFIG_DIR/.working-dir" 2>/dev/null || true)"
+if [ -z "$dir" ]; then
+  if [ -d /work ]; then dir=/work; else dir=/data/workspace; fi
+fi
+cd "$dir"
+
+exec claude "$@"

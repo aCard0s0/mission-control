@@ -7,6 +7,8 @@ import { Router, RouterLink } from '@angular/router';
 import { AgentRemoval } from '../core/store/agent-removal';
 import { AgentSetupStore } from '../core/store/agent-setup-store';
 import { AgentStore } from '../core/store/agent-store';
+import { ContainerStore } from '../core/store/container-store';
+import { FrameworkStore } from '../core/store/framework-store';
 import { JobStore } from '../core/store/job-store';
 import { StoreContext } from '../core/store/store-context';
 import { TemplateStore } from '../core/store/template-store';
@@ -19,10 +21,19 @@ import { LogView } from '../shared/log-view';
 import { ago, until } from '../core/format';
 import { errorMessage } from '../core/errors';
 import { ChatMessage, LogEntry, SessionInfo } from '../core/models';
+import { FrameworkCapability } from '../core/hermes-api';
 import { SessionViewer } from './session-viewer';
 import { Scrim } from '../shared/scrim';
+import { saveFile } from '../shared/save-file';
 
 type Tab = 'overview' | 'setup' | 'skills' | 'mcp' | 'jobs' | 'activity' | 'files' | 'sessions';
+
+const TABS: Tab[] = ['overview', 'setup', 'skills', 'mcp', 'jobs', 'activity', 'files', 'sessions'];
+
+/** The tabs that exist only where the container's framework has the capability behind them. */
+const TAB_NEEDS: Partial<Record<Tab, FrameworkCapability>> = {
+  setup: 'SETUP', skills: 'SKILLS', mcp: 'MCP', jobs: 'CRON', activity: 'LOGS', sessions: 'SESSIONS',
+};
 
 /** The session the modal is showing, and the messages loaded for it so far. */
 interface SessionView {
@@ -41,6 +52,8 @@ interface SessionView {
 })
 export class AgentDetailPage {
   protected readonly agents = inject(AgentStore);
+  private readonly containers = inject(ContainerStore);
+  protected readonly frameworks = inject(FrameworkStore);
   private readonly confirm = inject(Confirm);
   protected readonly ctx = inject(StoreContext);
   protected readonly jobs = inject(JobStore);
@@ -57,7 +70,14 @@ export class AgentDetailPage {
 
   protected readonly agent = computed(() => this.agents.byId(this.id()));
 
-  protected readonly tabs: Tab[] = ['overview', 'setup', 'skills', 'mcp', 'jobs', 'activity', 'files', 'sessions'];
+  /** What this agent's framework offers — its container's, which is the one selected. */
+  protected readonly framework = computed(() => {
+    const a = this.agent();
+    return a ? this.containers.containers().find(c => c.id === a.containerId)?.framework : undefined;
+  });
+
+  /** Hidden rather than disabled: a tab the framework has nothing behind only answers 501. */
+  protected readonly tabs = computed(() => TABS.filter(t => this.can(TAB_NEEDS[t])));
   protected readonly activeTab = signal<Tab>('overview');
 
   /** `?tab=` — how another page links straight at one tab of this profile, bound by
@@ -97,11 +117,25 @@ export class AgentDetailPage {
   protected readonly capturingBusy = signal(false);
   protected captureName = '';
 
-  protected fileView = signal<'SOUL.md' | 'MEMORY.md' | 'config.yaml'>('SOUL.md');
+  protected readonly fileView = signal<'soul' | 'memory' | 'config'>('soul');
+  protected readonly presentation = computed(() => this.frameworks.presentation(this.framework()));
+  /** The three documents, under the names the agent's own framework gives them. */
+  protected readonly files = computed(() => {
+    const p = this.presentation();
+    return [
+      { view: 'soul', name: p.soulFile },
+      { view: 'memory', name: p.memoryFile },
+      { view: 'config', name: p.configFile },
+    ] as const;
+  });
 
   // sessions tab — lazy loaded on first entry (like setup)
   protected readonly sessions = signal<SessionInfo[] | null>(null);
   protected readonly sessionsLoading = signal(false);
+  /** Every unarchived session in the store, and the archived ones the list never shows —
+   *  what tells a list of 200 apart from a profile that has exactly 200. */
+  protected readonly sessionsTotal = signal(0);
+  protected readonly sessionsArchived = signal(0);
   protected readonly viewingSession = signal<SessionView | null>(null);
 
 
@@ -138,7 +172,13 @@ export class AgentDetailPage {
     // them neither rewrites the URL nor fills the back button with tab changes.
     effect(() => {
       const t = this.tab();
-      if (t && this.tabs.includes(t as Tab)) untracked(() => this.selectTab(t as Tab));
+      if (t && this.tabs().includes(t as Tab)) untracked(() => this.selectTab(t as Tab));
+    });
+
+    // A tab this agent's framework does not have cannot stay open — it is reached by
+    // switching to an agent in another container, or by the framework list landing late.
+    effect(() => {
+      if (!this.tabs().includes(this.activeTab())) this.activeTab.set('overview');
     });
 
     // Poll only while Activity is visible. The cleanup runs on tab/agent changes
@@ -156,6 +196,11 @@ export class AgentDetailPage {
       onCleanup(() => clearInterval(timer));
     });
 
+  }
+
+  /** Whether the agent's framework has `capability`; no requirement is always met. */
+  protected can(capability: FrameworkCapability | undefined): boolean {
+    return !capability || this.frameworks.supports(this.framework(), capability);
   }
 
   protected selectTab(t: Tab): void {
@@ -190,8 +235,33 @@ export class AgentDetailPage {
     if (!a || this.sessionsLoading()) return;
     this.sessionsLoading.set(true);
     try {
-      const list = await this.setup.sessions(a.id).catch(() => null);
-      if (this.agent()?.id === a.id) this.sessions.set(list ?? []);
+      const page = await this.setup.sessions(a.id).catch(() => null);
+      if (this.agent()?.id === a.id) {
+        this.sessions.set(page?.sessions ?? []);
+        this.sessionsTotal.set(page?.total ?? 0);
+        this.sessionsArchived.set(page?.archived ?? 0);
+      }
+    } finally {
+      this.sessionsLoading.set(false);
+    }
+  }
+
+  /** Appends the next page — older sessions, since the list is newest first. */
+  protected async loadMoreSessions(): Promise<void> {
+    const a = this.agent();
+    const have = this.sessions() ?? [];
+    if (!a || this.sessionsLoading()) return;
+    this.sessionsLoading.set(true);
+    try {
+      const page = await this.setup.sessions(a.id, have.length).catch(() => null);
+      if (page && this.agent()?.id === a.id) {
+        // a session recorded since the first page shifts every later row down by one, so the
+        // next page can open with a row already on screen
+        const seen = new Set(have.map(s => s.id));
+        this.sessions.set([...have, ...page.sessions.filter(s => !seen.has(s.id))]);
+        this.sessionsTotal.set(page.total);
+        this.sessionsArchived.set(page.archived);
+      }
     } finally {
       this.sessionsLoading.set(false);
     }
@@ -222,12 +292,7 @@ export class AgentDetailPage {
     if (!messages) messages = await this.setup.sessionMessages(a.id, s.id).catch(() => null);
     if (messages == null) { this.ctx.toast('session download failed'); return; }
     const blob = new Blob([JSON.stringify(messages, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${a.name}-${s.id}.json`;
-    link.click();
-    URL.revokeObjectURL(url);
+    saveFile(blob, `${a.name}-${s.id}.json`);
   }
 
   protected async deleteSession(s: SessionInfo): Promise<void> {

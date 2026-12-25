@@ -4,7 +4,7 @@ cluster: dashboard
 universe: live
 status: verified
 verified: main @ 7d99214 · 2026-09-03
-entity: applications/mission-control-server/src/main/java/io/hermes/missioncontrol/credentials/CredentialService.java
+entity: applications/mission-control-server/src/main/java/missioncontrol/credentials/CredentialService.java
 ---
 
 # Credential
@@ -111,5 +111,5 @@ not the reason to add one.
 
 ## See
 
-- Source: `applications/mission-control-server/src/main/java/io/hermes/missioncontrol/credentials/`
+- Source: `applications/mission-control-server/src/main/java/missioncontrol/credentials/`
 - Routes: [../../../api.md](../../../api.md) — "Credentials"

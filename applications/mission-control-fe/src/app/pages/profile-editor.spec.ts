@@ -66,7 +66,8 @@ describe('Agent Profile draft', () => {
     const fresh = newProfileDraft();
 
     expect(fresh.id).toBeNull();
-    expect(fresh.cwd).toBe('/opt/data');
+    // blank: every framework starts an agent somewhere else, and a wrong path fails the deploy
+    expect(fresh.cwd).toBe('');
     expect(fresh.soul).toContain('# SOUL.md');
     expect(fresh.memory).toContain('# MEMORY.md');
     expect(fresh.skills).toEqual([]);
@@ -85,8 +86,7 @@ describe('Agent Profile draft', () => {
       id: 't-1', name: 'ops-sre', category: 'ops', provider: 'ollama: workstation',
       model: 'claude-opus-5',
     });
-    // a template saved before cwd existed still opens on the default
-    expect(loaded.cwd).toBe('/opt/data');
+    expect(loaded.cwd).toBe('');
   });
 
   it('never reads a stored secret value back into the form', () => {

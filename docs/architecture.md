@@ -11,8 +11,15 @@ Guiding principle (see [mission_control_guidelines.md](mission_control_guideline
 mission-control/
 ├── applications/
 │   ├── mission-control-fe/        Angular 22 dashboard (zoneless, signals, GSAP)
-│   └── mission-control-server/    Spring Boot 3.5 backend (Java 24)
+│   └── mission-control-server/    Spring Boot 3.5 backend (Java 24); `mcpendpoint/` serves the API to agents at `POST /mcp`
+├── libs/
+│   ├── agent-framework-api/       the SPI the server programs against, and the DTOs both sides share
+│   ├── agent-framework-hermes/    Hermes Agent: every `hermes` CLI spelling and in-container path
+│   ├── agent-framework-openclaw/  OpenClaw: the same SPI over `openclaw.json` and the `openclaw` CLI
+│   └── agent-framework-claude-code/  Claude Code: the same SPI over one `CLAUDE_CONFIG_DIR` per agent
+├── pom.xml                        backend reactor: the four libs, then the server
 ├── deploy/                        compose stack — tailscale sidecar + app
+│   ├── claude-code/               the image a Claude Code deploy runs (./mc build claude-code)
 │   ├── compose.yml                base stack: no host ports, userspace sidecar
 │   ├── compose.local.yml          opt-in loopback port (./mc start --local)
 │   ├── acl.hujson                 the tailnet policy that guards the node
@@ -21,6 +28,56 @@ mission-control/
 ├── mc                             manager script — build + deploy (tailnet or plain)
 └── Dockerfile                     combined image (FE + BE, one container)
 ```
+
+### The server names no agent framework
+
+The server depends on `agent-framework-api` at compile scope and on the implementations at
+**runtime** scope, so nothing in it can import a Hermes, OpenClaw or Claude Code class — the
+compiler holds the line, not a convention. Each library contributes one `AgentFramework` bean,
+found by component scan; another framework is another library and one dependency line.
+
+An `AgentFramework` says how its container is built (`RuntimeSpec`: image, data mount, exec
+user, gateway command, reserved mounts), how a fresh one is bootstrapped and judged ready, and
+hands over the surfaces it implements: `AgentProfiles` always, `AgentSetup`, `AgentCron` and
+`AgentWebhooks` when it has them. `docker/Frameworks` resolves a container to its framework —
+the `mc.framework` label, else the image, else `MC_DEFAULT_FRAMEWORK` — and `agents/Routed*`
+are the beans the controllers hold: each call is one resolve and one delegate. A surface the
+framework lacks throws `UnsupportedOperationException`, which is HTTP 501.
+
+The frontend keeps no table of frameworks either. `GET /api/frameworks` carries each library's
+`Capability` set (what to offer) and its `Presentation` (what to call it: the session command the
+terminal shortcut types, the names of the three documents, whether the config may be written, the
+providers an agent can run on). A framework the list does not carry is treated as Hermes.
+
+OpenClaw's library is deliberately the smaller one: profiles, model, keys, SOUL/MEMORY, skills,
+MCP servers and logs. It has no cron, webhooks, setup, sessions, pause or clone surface yet, and
+its MCP servers, API keys and logs are container-wide where Hermes' are per profile.
+
+### Claude Code containers
+
+- **The image is ours.** Anthropic publishes none, and similarly named images on Docker Hub are
+  not theirs. `./mc build claude-code [version]` builds `deploy/claude-code` and tags it
+  `localhost/claude-code:<release>`. The `localhost/` prefix means a host without the image fails
+  the deploy instead of pulling that name from a stranger, and there is no `latest` tag because
+  updating a container re-pulls a floating one. So an API deploy has to name its `version`. For a
+  remote Docker host, push the image to a registry and set `MC_CLAUDE_CODE_IMAGE` to its name.
+- **The container idles.** Claude Code has no gateway: `sleep infinity` keeps the container up, and
+  an agent runs when someone opens it (`claude-agent <name>`, which the terminal shortcut types) or
+  execs `claude -p`. `claude-agent` never skips permission prompts.
+- **One agent is one `CLAUDE_CONFIG_DIR`** below `/data/profiles/`: its own login, settings, skills,
+  MCP servers and history. `/data/workspace` is shared, and survives an agent's deletion.
+- **Signing in** is `/login` in the agent's terminal, an API key given to the agent, or
+  `CLAUDE_CODE_OAUTH_TOKEN` / `ANTHROPIC_API_KEY` as a deploy variable. An agent's own key is in
+  `.api-key` (mode 600), which `settings.json` only points at. **A deploy-level `ANTHROPIC_API_KEY`
+  overrides every agent's own key** — that is Claude Code's precedence, not ours.
+- **Files are written directly, MCP servers are not.** Claude Code rewrites `.claude.json` as it
+  runs, so servers go through `claude mcp`; a replacement is a remove and an add, with the old
+  entry put back when the new one is refused. Replacing a remote server drops its OAuth login.
+- **Sessions are read-only**, parsed from transcripts whose format is internal to Claude Code. What
+  the reader does not know it skips, so a release that changes the format shows fewer rows rather
+  than an error.
+- **501:** cron, webhooks, the setup page, pause, clone, logs, hub skills, testing or disabling an
+  MCP server, deleting a session, and custom inference endpoints.
 
 ## How the pieces fit
 
@@ -145,7 +202,7 @@ and bind mounts, with presets for the Hermes features that need them — hermes'
 (9119, behind a generated basic-auth password), the API server (8642, with a generated key; also
 what `hermes peer` talks to), a webhook listener (8644) and a repository mount. Every port binds
 `127.0.0.1` unless the operator changes it, the same default `./mc` uses for the dashboard itself.
-`HostAccess` holds the rules; `HermesDeployer` applies them to the gateway container only, never
+`HostAccess` holds the rules; `ContainerDeployer` applies them to the gateway container only, never
 to the one-shots that seed the volume; `ContainerUpgrader` lays an update's over what the
 container already has. On the update the tag the container already runs is a legitimate target
 once access comes with it — the recreate is then the point — and the card's *host access* button
@@ -201,7 +258,9 @@ Three things follow, and are implemented:
 - **The card links to hermes' own dashboard** once the daemon says 9119 is published, at the
   address a browser can reach: a remote daemon by its URL, the local socket by the name this
   page was reached by, and a loopback bind as bound — reachable from the docker host alone, which
-  the link says.
+  the link says. Behind Tailscale Serve the page's host is the sidecar, so host port 9119 on the
+  local daemon is linked through Serve's own `:9119` route instead
+  ([deployment-tailscale.md](deployment-tailscale.md)).
 - **One listener port per container, not per profile.** Enabling a listener refuses a port
   another profile in the same container already holds, and walks a defaulted one up from
   8644 to the first free port. Profiles share one network namespace, so a second listener
@@ -303,18 +362,22 @@ WebSocket frames carry raw terminal bytes; a text frame (`{"type":"resize",…}`
 |---|---|---|
 | `MC_DOCKER_SOCKET` | `unix:///var/run/docker.sock` | local daemon endpoint |
 | `MC_CONTAINER_FILTER` | `hermes` | substring marking Hermes-related containers (`?all=true` bypasses) |
-| `MC_HERMES_IMAGE` | `nousresearch/hermes-agent` | image used by deploys |
+| `MC_HERMES_IMAGE` | `nousresearch/hermes-agent` | image a Hermes deploy uses; blank takes Hermes out of the fleet match |
+| `MC_OPENCLAW_IMAGE` | `openclaw/openclaw` | image an OpenClaw deploy uses. Published tags are looked up on Docker Hub only |
+| `MC_CLAUDE_CODE_IMAGE` | `localhost/claude-code` | image a Claude Code deploy uses, and the name `./mc build claude-code` tags. Set a registry name for remote Docker hosts |
+| `MC_DEFAULT_FRAMEWORK` | `hermes` | framework of a deploy that names none, and of a container carrying neither an `mc.framework` label nor a known image |
 | `MC_REGISTRY_TAGS` | `true` | look up published tags on Docker Hub; set `false` for air-gapped installs (tag listing then shows only pulled images) |
 | `MC_DB_PATH` | `/data/mission-control.db` | SQLite file |
 | `MC_MCP_STACK_DIR` | `/data/mcp-stacks` in the image | generated non-secret per-host Compose files |
 | `MC_API_BASE_URL` | `` (same origin) | only for split FE/BE deployments |
 | `MC_PORT` | `8080` | server port |
-| `MC_TERMINAL_USER` | `hermes` | container user the web terminal's shell runs as; empty keeps the image default |
+| `MC_TERMINAL_USER` | unset | container user the web terminal's shell runs as; unset takes the framework's own (`hermes`, `node`) |
 | `MC_SECRET_KEY` | required | AES key for encrypted template secrets; `./mc` creates and reuses it automatically |
 | `MC_SECRET_KEY_PREVIOUS` | empty | prior key accepted temporarily during rotation |
 | `MC_AUTH_TOKEN` | required | the access token every API call and terminal must present, 32+ characters of `A-Za-z0-9_-`; `./mc` creates it, `./mc token` prints it |
+| `MC_MCP_MODE` | `full` | what `POST /mcp` lets an agent do: `full`, `read` (GET only) or `off` (404). Unknown value fails startup |
 | `MC_CORS_ORIGINS` | the `ng serve` origins | where the dashboard is served from. Origins allowed to write, and (with loopback) the only `Host` names answered |
-| `MC_LOG_LEVEL` | `INFO` | level for `io.hermes.missioncontrol` only; `DEBUG` adds per-operation detail without turning on the libraries' own logging |
+| `MC_LOG_LEVEL` | `INFO` | level for `missioncontrol` only; `DEBUG` adds per-operation detail without turning on the libraries' own logging |
 
 ### Logging
 
@@ -414,6 +477,15 @@ way a webhook listener is reachable.
   carries it as a WebSocket subprotocol, since a browser cannot set a header on a socket.
 - **A request for a `Host` the dashboard is not served under is a 403** (`web/HostGuard`), which
   is what stops DNS rebinding. The names come from `MC_CORS_ORIGINS`, plus loopback.
+- **`POST /mcp` hands an agent the whole API** through two tools (`mcpendpoint/`, [api.md](api.md#mcp-endpoint--the-api-as-two-tools-for-agents)).
+  It reuses `MC_AUTH_TOKEN` and calls back into the server over loopback, so each route's own
+  checks run. Whoever holds the token already owns the Docker host — deploy, mounts and the
+  terminal are all behind it — and MCP changes nothing about that. `MC_MCP_MODE=read` limits the
+  tool to `GET` — a guard rail for a cooperative agent, not a boundary, since the agent still
+  holds the token and can call the REST API directly; `off` unmounts the route (404). The webhook secret route is refused in every mode.
+- `HostGuard` applies to `/mcp` like any route: `Host` must be loopback or named in
+  `MC_CORS_ORIGINS`. An agent in a container reaching Mission Control as
+  `host.docker.internal:8080` needs that name (with the port) listed, or it gets a 403.
 - Remote hosts are plain `tcp://`; TLS daemon sockets are not implemented yet.
 - Managed MCP lifecycle uses the Docker CLI Compose plugin inside the Mission
   Control image. Only the `mission-control-mcp` project is owned; project-label
@@ -434,6 +506,7 @@ way a webhook listener is reachable.
 
 ```bash
 # backend (terminal 1) — http://localhost:8080
+mvn -q install -DskipTests -Djacoco.skip=true   # once, and after a change under libs/
 cd applications/mission-control-server && MC_ALLOW_DEV_KEY=true mvn spring-boot:run
 
 # frontend (terminal 2) — http://localhost:4300, proxies /api + /health to :8080

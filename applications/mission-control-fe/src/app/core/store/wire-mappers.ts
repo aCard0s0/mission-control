@@ -348,6 +348,7 @@ function toCredentialEntry(api: ApiCredentialEntry): CredentialEntry {
     // an entry whose flag did not arrive is treated as the more demanding case, so a picker
     // warns rather than silently offering a key that will fail the write
     recoverable: api.recoverable !== false,
+    problem: api.problem ?? null,
   };
 }
 

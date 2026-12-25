@@ -47,7 +47,7 @@ describe('ContainerLifecycle deploy', () => {
       await deployed;
 
       // a caller that says nothing about size gets the recommendation, never no limit
-      expect(deploy).toHaveBeenCalledWith('dh-local', 'hermes-lab', 'v1', [], HERMES_BASELINE, NO_HOST_ACCESS, null);
+      expect(deploy).toHaveBeenCalledWith('dh-local', 'hermes-lab', 'v1', [], HERMES_BASELINE, NO_HOST_ACCESS, null, '');
     });
 
   it('sends a raised ceiling through to the backend', async () => {
@@ -59,7 +59,7 @@ describe('ContainerLifecycle deploy', () => {
     await deployed;
 
     expect(deploy).toHaveBeenCalledWith(
-      'dh-local', 'hermes-lab', 'v1', [], { memoryMb: 8192, cpus: 4 }, NO_HOST_ACCESS, null);
+      'dh-local', 'hermes-lab', 'v1', [], { memoryMb: 8192, cpus: 4 }, NO_HOST_ACCESS, null, '');
   });
 
   it('answers an empty id and says why a deploy failed', async () => {
@@ -296,6 +296,32 @@ describe('ContainerLifecycle remove', () => {
     // this cleared the signal directly, so the jobs, logs and webhooks of a container the
     // operator had just deleted stayed on screen until each next poll
     expect(listener).toHaveBeenCalledWith('');
+  });
+
+  it('saves the sessions, and says so only when the export closed with its end line', async () => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => { /* no navigation */ });
+    vi.stubGlobal('URL', Object.assign(Object.create(URL), {
+      createObjectURL: () => 'blob:sessions', revokeObjectURL: vi.fn(),
+    }));
+    const whole = new Blob(['{"type":"session"}\n{"sessions":1,"type":"end","complete":true}\n']);
+    const cut = new Blob(['{"type":"session"}\n{"type":"error","error":"exec timed out"}\n']);
+    const sessionsExport = vi.fn().mockResolvedValueOnce(whole).mockResolvedValueOnce(cut)
+      .mockRejectedValueOnce(new Error('container is not running'));
+    const { lifecycle, ctx } = await loaded({ sessionsExport });
+
+    await lifecycle.downloadSessions('c-1');
+    expect(sessionsExport).toHaveBeenCalledWith('dh-local', 'c-1');
+    expect(liveNotice(ctx)).toContain('downloaded');
+
+    await lifecycle.downloadSessions('c-1');
+    expect(liveError(ctx)).toContain('incomplete');
+    expect(click).toHaveBeenCalledTimes(2);   // the partial file is still worth having
+
+    await lifecycle.downloadSessions('c-1');
+    expect(liveError(ctx)).toBe('session export failed: container is not running');
+    expect(click).toHaveBeenCalledTimes(2);
+    click.mockRestore();
+    vi.unstubAllGlobals();
   });
 
   it('re-reads after a failure, because the delete may have got past the container', async () => {

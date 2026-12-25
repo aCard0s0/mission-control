@@ -105,6 +105,18 @@ describe('CredentialsPage', () => {
     expect(text(fixture)).toContain('1 unreadable');
   });
 
+  it('shows what a provider said against a key, beside the key it said it about', () => {
+    // the only other place this was visible was a WARN in the server log, twice a day
+    const fixture = render(storeStub([credential('cr-1', 'openai prod', {
+      entries: [entry('OPENAI_API_KEY', { problem: 'rejected by openai-api (HTTP 401)' })],
+    })]));
+
+    const chips = Array.from(el(fixture).querySelectorAll('.vars .chip'));
+    expect(chips[0].classList.contains('warn')).toBe(true);
+    expect(chips[0].classList.contains('on')).toBe(false);
+    expect(chips[1].textContent).toContain('rejected by openai-api (HTTP 401)');
+  });
+
   it('shows a plain entry as informational rather than as a stored secret', () => {
     const fixture = render(storeStub([credential('cr-1', 'telegram ops', {
       entries: [

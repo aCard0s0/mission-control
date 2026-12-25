@@ -175,6 +175,7 @@ deep-link assertions cannot run.
 Tagged `docker`, excluded from `mvn test`, and run as their own CI job:
 
 ```bash
+mvn -q install -DskipTests -Djacoco.skip=true   # the server resolves the libs from ~/.m2
 cd applications/mission-control-server && mvn test -Dgroups=docker -Dsurefire.excludedGroups= -Djacoco.skip=true
 ```
 
@@ -185,7 +186,7 @@ still pass. It drives one managed MCP record through provision → start → sto
 asserts against the daemon (queried with plain `docker` commands, deliberately not the code under
 test) that the container appears stopped, comes up, goes down, disappears, and that **the named
 volume survives the delete and only goes on an explicit purge**. It also proves the ownership
-guard's `{{ index .Labels "io.hermes.mission-control.owner" }}` format string reads real
+guard's `{{ or (index .Labels "mission-control.owner") (index .Labels "io.hermes.mission-control.owner") }}` format string reads real
 `docker inspect` output — including what an *unlabelled* resource returns, which is the case that
 decides whether Mission Control adopts somebody else's volume.
 
@@ -217,7 +218,7 @@ dashboard reports a configured agent as unconfigured.
 
 The script reads only (`hermes --version`, `hermes status`, `cat`), redacts what belongs to the
 operator rather than to the output format, and writes into
-`src/test/resources/fixtures/hermes-<version>/`. It captures the CLI text *and* the two JSON
+`libs/agent-framework-hermes/src/test/resources/fixtures/hermes-<version>/`. It captures the CLI text *and* the two JSON
 documents Mission Control reads instead of parsing a CLI table — `cron/jobs.json` and
 `webhook_subscriptions.json` — so nothing in the set is a hand copy. That needs `python3`: the
 redaction is by field name on a parsed document, because guessing at hermes' JSON formatting with

@@ -31,4 +31,4 @@ and cannot be driven through a non-tty exec — so they are written straight thr
 rule that picks between them.
 
 Both sides live in one place each: `HermesContainerFiles` owns the exec seam, `HermesCli` owns
-how a profile-scoped hermes command is spelled (`agents/HermesCli.java:25`).
+how a profile-scoped hermes command is spelled (`framework/hermes/HermesCli.java:25`).

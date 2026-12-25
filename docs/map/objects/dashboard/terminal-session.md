@@ -82,5 +82,5 @@ pane fitting its box. Deliberately with no expiry.
 ## See
 
 - Source: `applications/mission-control-fe/src/app/shared/terminal-*.ts`,
-  `applications/mission-control-server/src/main/java/io/hermes/missioncontrol/terminal/`
+  `applications/mission-control-server/src/main/java/missioncontrol/terminal/`
 - The full design: `docs/architecture.md`, "Terminal"

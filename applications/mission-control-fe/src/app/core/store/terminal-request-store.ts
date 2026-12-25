@@ -1,6 +1,7 @@
-import { Injectable, signal } from '@angular/core';
+import { inject, Injectable, signal } from '@angular/core';
 import { agentSessionCommand } from '../hermes-commands';
 import { AgentProfile, HermesContainer } from '../models';
+import { FrameworkStore } from './framework-store';
 
 /**
  * A request to open the bottom terminal panel. Everything past `seq` is
@@ -31,6 +32,7 @@ export class TerminalRequestStore {
    *  target still register as a new one. */
   readonly request = signal<TerminalRequest | null>(null);
 
+  private readonly frameworks = inject(FrameworkStore);
   private seq = 0;
 
   /**
@@ -55,14 +57,14 @@ export class TerminalRequestStore {
    */
   openAgentShell(
     agent: Pick<AgentProfile, 'id' | 'name'>,
-    container: Pick<HermesContainer, 'id' | 'hostId'>,
+    container: Pick<HermesContainer, 'id' | 'hostId' | 'framework'>,
   ): void {
     this.open({
       hostId: container.hostId,
       containerId: container.id,
       label: agent.name,
       agentKey: agent.id,
-      command: agentSessionCommand(agent.name),
+      command: agentSessionCommand(agent.name, this.frameworks.presentation(container.framework)),
     });
   }
 }

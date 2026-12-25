@@ -12,10 +12,18 @@ RUN npm test -- --watch=false && npx ng build
 # ── backend build (bundles the frontend into classpath:/static) ─────────────
 FROM maven:3.9-eclipse-temurin-24 AS be-build
 WORKDIR /srv
-COPY applications/mission-control-server/pom.xml ./
+# the framework libraries first: the server resolves them from the local repository, so
+# installing them here is also what lets its dependencies be cached below
+COPY pom.xml ./
+COPY libs ./libs
+COPY applications/mission-control-server/pom.xml applications/mission-control-server/
+RUN mvn -q -B install -pl libs/agent-framework-api,libs/agent-framework-hermes,libs/agent-framework-openclaw,libs/agent-framework-claude-code -am
+WORKDIR /srv/applications/mission-control-server
 RUN mvn -q -B dependency:go-offline
 COPY applications/mission-control-server/src ./src
 COPY --from=fe-build /fe/dist/mission-control/browser ./src/main/resources/static
+# the API reference the MCP endpoint serves; the pom reads it from ../../docs, which is /srv/docs here
+COPY docs/api.md /srv/docs/api.md
 # the static config.js is a dev artifact — /config.js is served dynamically
 RUN rm -f ./src/main/resources/static/config.js && mvn -q -B package
 
@@ -23,7 +31,7 @@ RUN rm -f ./src/main/resources/static/config.js && mvn -q -B package
 FROM eclipse-temurin:24-jre-alpine
 WORKDIR /app
 RUN apk add --no-cache docker-cli docker-cli-compose
-COPY --from=be-build /srv/target/mission-control-server-*.jar app.jar
+COPY --from=be-build /srv/applications/mission-control-server/target/mission-control-server-*.jar app.jar
 
 ENV MC_API_BASE_URL="" \
     MC_DOCKER_SOCKET=unix:///var/run/docker.sock \

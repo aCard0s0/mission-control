@@ -10,7 +10,7 @@ fires one, so edits are silently ignored until the container is recreated.
 
 | file | listener | audience |
 |---|---|---|
-| `serve-https.json` | `:443` with a real cert | tailnet only |
+| `serve-https.json` | `:443` with a real cert, plus `:9119` | tailnet only |
 | `serve-funnel.json` | `:443` with a real cert | tailnet **and the public internet** |
 
 `${TS_CERT_DOMAIN}` is the only substitution containerboot performs — it is
@@ -27,6 +27,13 @@ the CLI — `TS_SERVE_CONFIG` is loaded straight into the daemon. Confirm what i
 actually loaded with:
 
     docker compose -p mission-control -f ../compose.yml exec tailscale tailscale serve status
+
+`:9119` in `serve-https.json` is the one route that leaves the compose network:
+it proxies to `host.docker.internal:9119`, the host port an Agent publishes for
+hermes' own dashboard and chat (the *hermes dashboard* host-access preset). One
+Agent at a time — whichever holds host port 9119; with none, the route answers
+502. It is deliberately absent from `serve-funnel.json`, and the tailnet ACL has
+to admit `tag:server:9119` for it to be reachable.
 
 Funnel is a loaded gun here: Mission Control mounts the host docker socket and
 has only a shared access token of its own. Do not switch `TS_SERVE_MODE` to `funnel`.

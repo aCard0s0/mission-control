@@ -21,7 +21,7 @@ are repointed at it.
 
 The host access is why the tag the container already runs is a legitimate target: a port,
 variable or mount is create-time, so the recreate an update already is happens to be the one
-moment one can be added to an existing Agent (`docker/ContainerUpgrader.java:143`). With nothing
+moment one can be added to an existing Agent (`docker/ContainerUpgrader.java:148`). With nothing
 asked, the same tag is still refused as a 409.
 
 ## Why this shape
@@ -30,7 +30,7 @@ Every step exists to make a failure cost nothing:
 
 - **Pull first, before anything stops.** A bad tag or an unreachable registry costs no downtime.
 - **Rename aside, do not remove.** The original is *parked*, and only once the replacement passes
-  readiness is it removed (`docker/ContainerUpgrader.java:199`). Any failure restores it
+  readiness is it removed (`docker/ContainerUpgrader.java:240`). Any failure restores it
   (`:264` — best effort, and it never masks the original cause).
 - **Reattach the volume, never recreate it.** Profiles, souls, memory, skills, sessions and
   credentials carry over. No bootstrap one-shots run: the profiles already exist, and the
@@ -58,11 +58,11 @@ Two parts of the copied set are load-bearing and easy to lose:
    with the update's ports, variables and mounts laid over the copied set: a port asked for again
    is remapped rather than bound twice (`publishedPorts`), a variable replaces the line carrying
    its key and a writable mount widens the write-safe root the container already had
-   (`docker/HostAccess.java:66`).
+   (`docker/HostAccess.java:74`).
 5. Readiness. On failure → `rollback` (`:271`).
 6. Remove the parked original; a transient failure here is a **warning, not an error** (`:204`).
 7. **Repoint** `board_tasks` and `mcp_agent_links` at the new id, in one transaction
-   (`docker/ContainerUpdateService.java:53`). A failed remap is logged and does **not** undo a
+   (`docker/ContainerUpdateService.java:55`). A failed remap is logged and does **not** undo a
    healthy update — the container is already on the new image, and undoing that to preserve a
    task link would trade a working Agent for a bookkeeping detail.
 
@@ -73,7 +73,7 @@ Two parts of the copied set are load-bearing and easy to lose:
   too), `ParkedContainerName`,
   `ContainerInventory` (parked leftovers are hidden from the fleet, reachable via `?all=true`);
   **all three** `ContainerIdListener` implementations — `board/BoardRepository`,
-  `mcp/AgentMcpLinkRepository` and `agents/HermesProfileMcp` (an in-memory tool-count cache, not
+  `mcp/AgentMcpLinkRepository` and `framework/hermes/HermesProfileMcp` (an in-memory tool-count cache, not
   a table, and the one people forget); `core/store/container-lifecycle.ts`.
 - **Does not hit:** host-config customizations applied out of band (`docker update`, CPU or
   memory limits). Those are **outside** the copied set and are not preserved. Port mappings are

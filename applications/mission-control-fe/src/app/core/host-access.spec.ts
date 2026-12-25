@@ -27,6 +27,16 @@ describe('published ports', () => {
     expect(dashboardUrl(container('c', { status: 'stopped', published: [port('0.0.0.0')] }), 'unix:///sock', 'x')).toBeNull();
   });
 
+  it('links host port 9119 through the tailnet route when the page itself is behind Serve', () => {
+    const at = (hostIp: string, hostPort = 9119) => container('c', { published: [port(hostIp, hostPort)] });
+    // the page's host is the sidecar: only Serve's own :9119 reaches the docker host, loopback bind or not
+    expect(dashboardUrl(at('127.0.0.1'), 'unix:///sock', 'mc.tail.ts.net', true)).toBe('https://mc.tail.ts.net:9119');
+    expect(dashboardUrl(at('0.0.0.0'), 'unix:///sock', 'mc.tail.ts.net', true)).toBe('https://mc.tail.ts.net:9119');
+    // Serve routes that one host port, and only on the local daemon
+    expect(dashboardUrl(at('127.0.0.1', 19119), 'unix:///sock', 'mc.tail.ts.net', true)).toBe('http://127.0.0.1:19119');
+    expect(dashboardUrl(at('0.0.0.0'), 'tcp://10.0.0.5:2376', 'mc.tail.ts.net', true)).toBe('http://10.0.0.5:9119');
+  });
+
   it('knows an empty request from one that asks for something', () => {
     expect(hasAccess(emptyAccess())).toBe(false);
     expect(hasAccess({ ...emptyAccess(), env: [{ key: 'A', value: '1' }] })).toBe(true);

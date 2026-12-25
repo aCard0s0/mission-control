@@ -74,6 +74,8 @@ export interface ApiContainer {
   name: string;
   hostId: string;
   status: 'running' | 'stopped' | 'unhealthy' | 'unknown';
+  /** Which agent framework the container runs — an {@link ApiFramework} id. */
+  framework: string;
   image: string;
   version: string;
   imageDigest: string | null;
@@ -85,6 +87,39 @@ export interface ApiContainer {
   profiles: string[];
   /** Container ports the daemon publishes on the host, one row per container port. */
   ports: ApiPublishedPort[];
+}
+
+/** What a framework can be asked to do. A surface whose capability is missing answers 501. */
+export type FrameworkCapability =
+  'SETUP' | 'CRON' | 'WEBHOOKS' | 'SKILLS' | 'MCP' | 'SESSIONS' | 'SESSION_DELETE' | 'PAUSE'
+  | 'LOGS' | 'CLONE' | 'AUXILIARY_MODEL';
+
+/** What the UI says or asks differently for one framework's agents. */
+export interface ApiPresentation {
+  /** Typed into a shell to talk to the `default` agent; null leaves a plain shell. */
+  defaultSession: string | null;
+  /** The same for any other agent, with `{name}` where its name goes. */
+  namedSession: string | null;
+  soulFile: string;
+  memoryFile: string;
+  configFile: string;
+  configEditable: boolean;
+  /** The provider keys an agent can run on; empty means any. */
+  providers: string[];
+  /** The framework has a login of its own, so an agent can be made without an API key. */
+  keyOptional: boolean;
+}
+
+/** One agent framework this server can deploy and manage. Static for the server's lifetime. */
+export interface ApiFramework {
+  id: string;
+  label: string;
+  /** The image repository its containers run, e.g. `nousresearch/hermes-agent`. */
+  image: string;
+  capabilities: FrameworkCapability[];
+  /** The one a deploy or a tag lookup means when it names none. */
+  isDefault: boolean;
+  presentation: ApiPresentation;
 }
 
 export interface ApiPublishedPort {
@@ -198,6 +233,9 @@ export interface ApiCredentialEntry {
   secret: boolean;
   set: boolean;
   recoverable: boolean;
+  /** What a provider said against this entry the last time the server used it. Null is
+   *  "nothing known", not "verified" — only Anthropic and OpenAI keys are ever checked. */
+  problem?: string | null;
 }
 
 /** A credential saved once and offered wherever a key is typed. */
@@ -487,6 +525,16 @@ export interface ApiSession {
   startedAt: number;
   messages: number;
   status: 'open' | 'closed' | string;
+}
+
+/** One page of a profile's sessions. `total` counts what paging reaches; `archived` counts
+ *  the sessions the listing never returns (the export route includes them). */
+export interface ApiSessionPage {
+  sessions: ApiSession[] | null;
+  total: number;
+  archived: number;
+  limit: number;
+  offset: number;
 }
 
 /** How a live catalog read authenticates: a typed key, or a saved credential the server

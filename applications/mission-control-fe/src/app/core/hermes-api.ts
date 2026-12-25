@@ -1,4 +1,5 @@
 import { AgentsApi } from './api/agents-api';
+import { ApiFramework } from './api/api-types';
 import { BoardApi } from './api/board-api';
 import { ContainersApi } from './api/containers-api';
 import { CredentialsApi } from './api/credentials-api';
@@ -88,6 +89,11 @@ export class HermesApi {
 
   health(): Promise<{ status: string; version: string; dockerConnected: boolean }> {
     return this.http.get('/health');
+  }
+
+  /** The agent frameworks this server manages. Static for the life of the server process. */
+  frameworks(): Promise<ApiFramework[]> {
+    return this.http.get('/api/frameworks');
   }
 
   /** Where a shell in this container connects. Not a request — a URL for the caller to open a

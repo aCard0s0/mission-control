@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <!-- The reactor, and the parent of the framework libraries under libs/. The server keeps
+       spring-boot-starter-parent as its own parent and is only aggregated here, so
+       `mvn test` from the repo root builds the libraries and then the server against them. -->
+  <parent>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-parent</artifactId>
+    <version>3.5.7</version>
+    <relativePath/>
+  </parent>
+
+  <groupId>missioncontrol</groupId>
+  <artifactId>mission-control</artifactId>
+  <version>0.1.0</version>
+  <packaging>pom</packaging>
+
+  <properties>
+    <java.version>24</java.version>
+  </properties>
+
+  <modules>
+    <module>libs/agent-framework-api</module>
+    <module>libs/agent-framework-hermes</module>
+    <module>libs/agent-framework-openclaw</module>
+    <module>libs/agent-framework-claude-code</module>
+    <module>applications/mission-control-server</module>
+  </modules>
+</project>
