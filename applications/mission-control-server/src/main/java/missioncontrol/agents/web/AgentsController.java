@@ -13,8 +13,11 @@ import missioncontrol.credentials.CredentialService;
 import missioncontrol.framework.DockerHostRef;
 import missioncontrol.framework.LogLineDto;
 import missioncontrol.hosts.HostService;
+import missioncontrol.schedules.ScheduleEngine;
 import jakarta.validation.Valid;
+import java.util.Comparator;
 import java.util.List;
+import java.util.stream.Stream;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -45,18 +48,21 @@ public class AgentsController {
   private final AgentLifecycle lifecycle;
   private final HostService hosts;
   private final CredentialService credentials;
+  private final ScheduleEngine schedules;
 
   public AgentsController(
       AgentProfiles profiles,
       ProfileTemplateService templates,
       AgentLifecycle lifecycle,
       HostService hosts,
-      CredentialService credentials) {
+      CredentialService credentials,
+      ScheduleEngine schedules) {
     this.profiles = profiles;
     this.templates = templates;
     this.lifecycle = lifecycle;
     this.hosts = hosts;
     this.credentials = credentials;
+    this.schedules = schedules;
   }
 
   @GetMapping
@@ -179,7 +185,13 @@ public class AgentsController {
       @PathVariable String containerId,
       @PathVariable String name,
       @RequestParam(defaultValue = "100") int tail) {
-    return profiles.logs(hosts.requireConnected(hostId), containerId, name, tail);
+    List<LogLineDto> own = profiles.logs(hosts.requireConnected(hostId), containerId, name, tail);
+    int wanted = Math.clamp(tail, 1, 500);
+    List<LogLineDto> scheduled = schedules.log(containerId, name, wanted);
+    if (scheduled.isEmpty()) return own;
+    List<LogLineDto> lines = Stream.concat(own.stream(), scheduled.stream())
+        .sorted(Comparator.comparingLong(LogLineDto::ts)).toList();
+    return lines.subList(Math.max(0, lines.size() - wanted), lines.size());
   }
 
   public record UpdateConfigRequest(String configYaml) {

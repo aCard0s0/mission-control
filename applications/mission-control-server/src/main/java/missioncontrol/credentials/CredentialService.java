@@ -1,5 +1,6 @@
 package missioncontrol.credentials;
 
+import missioncontrol.agents.api.RedactedOverMcp;
 import missioncontrol.common.Text;
 import missioncontrol.credentials.api.CredentialDto;
 import missioncontrol.credentials.api.CredentialEntryDto;
@@ -44,6 +45,9 @@ public class CredentialService {
 
   /** A saved value and the credential it came from, so a rejection can be laid at its door. */
   public record SavedKey(String credentialId, String value) {}
+
+  private static final String STORED_IN_THE_CLEAR =
+      "looks like a secret but is stored as plain text: mark it secret";
 
   private final CredentialRepository repository;
   private final SecretsAtRest secrets;
@@ -118,34 +122,29 @@ public class CredentialService {
     for (CredentialEntryInput input : request.entries() == null ? List.<CredentialEntryInput>of() : request.entries()) {
       if (input == null) continue;
       String key = input.key().trim();
-      String stored = input.secret()
-          ? secrets.sealOrKeep(input.value(), priorEnvelope(prior, key), key)
-          : input.value() == null ? "" : input.value();
-      entries.add(new CredentialEntry(key, stored, input.secret()));
+      CredentialEntry old = prior.get(key);
+      boolean wasSecret = old != null && old.secret();
+      SecretsAtRest.Submission entry = SecretsAtRest.settle(
+          key, input.value(), input.secret(), old == null || wasSecret ? null : old.value(), wasSecret);
+      String stored = entry.secret()
+          ? secrets.sealOrKeep(entry.value(), wasSecret ? old.value() : null, key)
+          : entry.value() == null ? "" : entry.value();
+      entries.add(new CredentialEntry(key, stored, entry.secret()));
     }
     return new Credential(id, request.name().trim(), Text.blankToNull(request.description()),
         List.copyOf(entries), createdAt, now);
   }
 
-  /**
-   * The envelope a blank submission may carry forward, or null when there is none to keep.
-   *
-   * <p>An entry that was not marked secret holds readable plaintext, so promoting it to a
-   * secret's envelope would hand back something that was never encrypted. Same rule, and the
-   * same reason, as {@code McpConfigStore.priorEnvelope}.
-   */
-  private static String priorEnvelope(Map<String, CredentialEntry> prior, String key) {
-    CredentialEntry old = prior.get(key);
-    return old == null || !old.secret() ? null : old.value();
-  }
-
   /** Secret values are reported as set/recoverable and never returned; a plain entry's value
    *  is, because a home channel or a base URL is nothing to hide and a picker that could not
-   *  show it would be useless for the pair it belongs to. */
+   *  show it would be useless for the pair it belongs to. One that looks like a secret despite
+   *  its flag is reported as a problem, and is not shown to an agent. */
   private CredentialDto toDto(Credential credential) {
     List<CredentialEntryDto> entries = credential.entries().stream().map(entry -> {
       if (!entry.secret()) {
-        return new CredentialEntryDto(entry.key(), entry.value(), false, true, true, null);
+        return new CredentialEntryDto(entry.key(),
+            RedactedOverMcp.plainValue(entry.key(), entry.value()), false, true, true,
+            RedactedOverMcp.looksSecret(entry.key(), entry.value()) ? STORED_IN_THE_CLEAR : null);
       }
       boolean set = entry.value() != null && !entry.value().isBlank();
       return new CredentialEntryDto(

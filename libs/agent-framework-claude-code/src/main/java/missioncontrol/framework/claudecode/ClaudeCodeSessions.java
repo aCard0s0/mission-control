@@ -7,10 +7,7 @@ import missioncontrol.framework.DockerHostRef;
 import missioncontrol.framework.SessionExport;
 import missioncontrol.framework.UpstreamUnavailableException;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.OutputStream;
-import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -28,20 +25,12 @@ class ClaudeCodeSessions {
   static final int MAX_LIMIT = 500;
 
   private static final Pattern SESSION_ID = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_-]*");
-  private static final String SCRIPT = script();
+  private static final String SCRIPT = ClaudeCodeContainer.script("sessions.js");
 
   private final ClaudeCodeContainer container;
 
   ClaudeCodeSessions(ClaudeCodeContainer container) {
     this.container = container;
-  }
-
-  private static String script() {
-    try (InputStream in = ClaudeCodeSessions.class.getResourceAsStream("sessions.js")) {
-      return new String(in.readAllBytes(), StandardCharsets.UTF_8);
-    } catch (IOException e) {
-      throw new UncheckedIOException(e);
-    }
   }
 
   private String run(

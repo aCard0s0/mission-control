@@ -12,9 +12,11 @@ import { FrameworkStore } from '../core/store/framework-store';
 import { JobStore } from '../core/store/job-store';
 import { StoreContext } from '../core/store/store-context';
 import { TemplateStore } from '../core/store/template-store';
+import { TerminalRequestStore } from '../core/store/terminal-request-store';
 import { StatusDot } from '../shared/status-dot';
 import { Reveal } from '../shared/reveal';
 import { AgentMcpPanel } from './agent-mcp-panel';
+import { AgentRunsPanel } from './agent-runs-panel';
 import { AgentSetupPanel } from './agent-setup-panel';
 import { AgentSkillsPanel } from './agent-skills-panel';
 import { LogView } from '../shared/log-view';
@@ -26,13 +28,13 @@ import { SessionViewer } from './session-viewer';
 import { Scrim } from '../shared/scrim';
 import { saveFile } from '../shared/save-file';
 
-type Tab = 'overview' | 'setup' | 'skills' | 'mcp' | 'jobs' | 'activity' | 'files' | 'sessions';
+type Tab = 'overview' | 'setup' | 'skills' | 'mcp' | 'runs' | 'jobs' | 'activity' | 'files' | 'sessions';
 
-const TABS: Tab[] = ['overview', 'setup', 'skills', 'mcp', 'jobs', 'activity', 'files', 'sessions'];
+const TABS: Tab[] = ['overview', 'setup', 'skills', 'mcp', 'runs', 'jobs', 'activity', 'files', 'sessions'];
 
 /** The tabs that exist only where the container's framework has the capability behind them. */
 const TAB_NEEDS: Partial<Record<Tab, FrameworkCapability>> = {
-  setup: 'SETUP', skills: 'SKILLS', mcp: 'MCP', jobs: 'CRON', activity: 'LOGS', sessions: 'SESSIONS',
+  setup: 'SETUP', skills: 'SKILLS', mcp: 'MCP', runs: 'RUNS', jobs: 'CRON', activity: 'LOGS', sessions: 'SESSIONS',
 };
 
 /** The session the modal is showing, and the messages loaded for it so far. */
@@ -46,7 +48,7 @@ interface SessionView {
   selector: 'mc-agent-detail',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, RouterLink, StatusDot, Reveal, LogView,
-    AgentMcpPanel, AgentSetupPanel, AgentSkillsPanel, SessionViewer, Scrim],
+    AgentMcpPanel, AgentRunsPanel, AgentSetupPanel, AgentSkillsPanel, SessionViewer, Scrim],
   templateUrl: './agent-detail.html',
   styleUrl: './agent-detail.scss',
 })
@@ -60,6 +62,7 @@ export class AgentDetailPage {
   protected readonly removal = inject(AgentRemoval);
   protected readonly setup = inject(AgentSetupStore);
   protected readonly templates = inject(TemplateStore);
+  private readonly terminal = inject(TerminalRequestStore);
   private readonly router = inject(Router);
 
   protected readonly ago = ago;
@@ -70,11 +73,13 @@ export class AgentDetailPage {
 
   protected readonly agent = computed(() => this.agents.byId(this.id()));
 
-  /** What this agent's framework offers — its container's, which is the one selected. */
-  protected readonly framework = computed(() => {
+  private readonly container = computed(() => {
     const a = this.agent();
-    return a ? this.containers.containers().find(c => c.id === a.containerId)?.framework : undefined;
+    return a ? this.containers.containers().find(c => c.id === a.containerId) : undefined;
   });
+
+  /** What this agent's framework offers — its container's, which is the one selected. */
+  protected readonly framework = computed(() => this.container()?.framework);
 
   /** Hidden rather than disabled: a tab the framework has nothing behind only answers 501. */
   protected readonly tabs = computed(() => TABS.filter(t => this.can(TAB_NEEDS[t])));
@@ -338,6 +343,12 @@ export class AgentDetailPage {
     this.pinging.set(true);
     this.agents.pingIntegrations(a.id);
     setTimeout(() => this.pinging.set(false), 1100);
+  }
+
+  /** The login itself happens in the terminal: a code or a token never passes through here. */
+  protected signIn(): void {
+    const a = this.agent(), c = this.container();
+    if (a && c) this.terminal.openSignIn(a, c);
   }
 
   protected openPause(): void {

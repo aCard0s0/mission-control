@@ -6,6 +6,7 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Supplier;
@@ -97,8 +98,13 @@ public class ApiReference {
       out.append('\n');
     }
 
+    // a section named after what was asked is the answer; the rest only mention it, and the cap
+    // would otherwise be spent on whichever of those the document happens to start with
+    List<String> best = sections.stream()
+        .sorted(Comparator.comparingLong((String section) -> titleMatches(section, terms)).reversed())
+        .toList();
     int matched = 0;
-    for (String section : sections) {
+    for (String section : best) {
       if (!matches(section, terms, all)) continue;
       matched++;
       if (out.length() + section.length() > MAX_CHARS) {
@@ -114,6 +120,11 @@ public class ApiReference {
       appendIndex(out);
     }
     return out.toString();
+  }
+
+  private static long titleMatches(String section, List<String> terms) {
+    String title = section.lines().findFirst().orElse("").toLowerCase(Locale.ROOT);
+    return terms.stream().filter(title::contains).count();
   }
 
   private static boolean matches(String text, List<String> terms, boolean all) {

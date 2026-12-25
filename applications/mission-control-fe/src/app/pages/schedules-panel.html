@@ -1,0 +1,52 @@
+@if (schedules.offered()) {
+  <div class="panel" data-reveal>
+    <div class="panel-h">SCHEDULES <span class="faint">several agents, one after the other</span></div>
+    <div class="panel-b">
+      @for (s of schedules.forSelectedContainer(); track s.id) {
+        <div class="schedule">
+          <div class="line">
+            <mc-status [status]="s.state" [live]="s.current !== null" />
+            <span class="mono name">{{ s.name }}</span>
+            @if (s.nextRunAt; as next) { <span class="chip info mono">{{ until(next) }}</span> }
+            <span class="spacer"></span>
+            @if (s.state === 'active') { <button class="btn sm ghost" (click)="act(s, 'pause')">pause</button> }
+            @if (s.state === 'paused') { <button class="btn sm ghost" (click)="act(s, 'resume')">resume</button> }
+            @if (s.state === 'active' || s.state === 'paused') {
+              <button class="btn sm ghost" [disabled]="s.current !== null" title="one extra cycle, now" (click)="act(s, 'run')">run now</button>
+              <button class="btn sm danger ghost" (click)="stop(s, false)">stop</button>
+            }
+            @if (s.current && s.state !== 'ended') { <button class="btn sm danger ghost" (click)="stop(s, true)">stop now</button> }
+            <button class="btn sm danger ghost" [disabled]="s.current !== null" (click)="remove(s)">delete</button>
+          </div>
+          <div class="meta mono faint">
+            <span>{{ s.schedule }}</span>
+            <span>{{ s.started }}{{ s.repeat ? ' of ' + s.repeat : '' }} started · {{ s.done }} done · {{ s.failed }} failed · {{ s.skipped }} skipped</span>
+            @if (s.until) { <span>until {{ s.until }}</span> }
+            @if (s.endedAt) { <span>ended {{ ago(s.endedAt) }} ({{ (s.endReason ?? '').replace('_', ' ') }})</span> }
+          </div>
+          <ol class="steps">
+            @for (step of steps(s); track $index; let i = $index) {
+              <li>
+                <details>
+                  <summary class="mono">
+                    <mc-status [status]="statusOf(s, i)" [label]="statusOf(s, i).replace('_', ' ')" [live]="s.current?.step === i + 1" />
+                    <span>{{ step.agent }}</span>
+                    @if (s.finalStep && i === s.steps.length) { <span class="chip off">final</span> }
+                    @if (step.when) { <span class="faint">when {{ step.when.files }}</span> }
+                    @if (step.last) { <span class="faint">{{ ago(step.last.at) }}</span> }
+                  </summary>
+                  <p class="mono dim">“{{ step.prompt }}”</p>
+                  @if (step.last?.error; as error) { <p class="bad mono">{{ error }}</p> }
+                  @if (step.last?.result; as result) { <pre class="mono">{{ result }}</pre> }
+                </details>
+              </li>
+            }
+          </ol>
+        </div>
+      } @empty {
+        <p class="dim">No schedules in this container.</p>
+      }
+      <p class="lock-hint">written through <code>POST /api/schedules</code> — a job of a single agent is made and edited above</p>
+    </div>
+  </div>
+}

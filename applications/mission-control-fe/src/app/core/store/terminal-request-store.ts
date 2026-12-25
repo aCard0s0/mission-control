@@ -1,5 +1,5 @@
 import { inject, Injectable, signal } from '@angular/core';
-import { agentSessionCommand } from '../hermes-commands';
+import { agentSessionCommand, agentSignInCommand } from '../hermes-commands';
 import { AgentProfile, HermesContainer } from '../models';
 import { FrameworkStore } from './framework-store';
 
@@ -65,6 +65,21 @@ export class TerminalRequestStore {
       label: agent.name,
       agentKey: agent.id,
       command: agentSessionCommand(agent.name, this.frameworks.presentation(container.framework)),
+    });
+  }
+
+  /** Open a shell that signs this profile in. A tab of its own: the profile's session may be open
+   *  already, and the login has to be typed into a shell, not into a conversation. */
+  openSignIn(
+    agent: Pick<AgentProfile, 'id' | 'name'>,
+    container: Pick<HermesContainer, 'id' | 'hostId' | 'framework'>,
+  ): void {
+    this.open({
+      hostId: container.hostId,
+      containerId: container.id,
+      label: `${agent.name} sign-in`,
+      agentKey: `${agent.id}/sign-in`,
+      command: agentSignInCommand(agent.name, this.frameworks.presentation(container.framework)),
     });
   }
 }

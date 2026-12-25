@@ -15,6 +15,7 @@ import missioncontrol.framework.RuntimeSpec;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
@@ -31,7 +32,7 @@ class FrameworksTest {
     when(framework.label()).thenReturn("Other");
     when(framework.capabilities()).thenReturn(Set.of(AgentFramework.Capability.LOGS));
     when(framework.presentation()).thenReturn(new Presentation(
-        null, null, "A.md", "B.md", "c.json", false, List.of("acme"), true));
+        null, null, "A.md", "B.md", "c.json", false, List.of("acme"), true, null, "acme.log"));
     when(framework.runtime()).thenReturn(
         new RuntimeSpec("acme/other:stable", "/data", "acme", List.of("run"), List.of(), null, List.of()));
     return framework;
@@ -74,6 +75,32 @@ class FrameworksTest {
   }
 
   @Test
+  void aContainerThatIsNobodysAgentIsNotTheDefaultFrameworksWhenItMatters() {
+    Frameworks subject = frameworks(Map.of());
+    DockerHostRef host = new DockerHostRef("dh-local", "unix:///sock");
+    var inspect = clients.forUrl("unix:///sock").inspectContainerCmd("c1").exec();
+    when(inspect.getConfig().getLabels()).thenReturn(Map.of());
+    when(inspect.getConfig().getImage()).thenReturn("postgres:17");
+
+    assertThat(subject.of(host, "c1")).isSameAs(HERMES);
+    assertThatThrownBy(() -> subject.require(host, "c1")).isInstanceOf(NoSuchElementException.class);
+
+    when(inspect.getConfig().getImage()).thenReturn("acme/other:1");
+    assertThat(subject.require(host, "c1")).isSameAs(OTHER);
+  }
+
+  @Test
+  void aShortenedIdOrANameIsNotTheWholeId() {
+    Frameworks subject = frameworks(Map.of());
+    DockerHostRef host = new DockerHostRef("dh-local", "unix:///sock");
+    when(clients.forUrl("unix:///sock").inspectContainerCmd("aa11").exec().getId()).thenReturn("aa11bb22");
+    when(clients.forUrl("unix:///sock").inspectContainerCmd("aa11bb22").exec().getId()).thenReturn("aa11bb22");
+
+    subject.requireFullId(host, "aa11bb22");
+    assertThatThrownBy(() -> subject.requireFullId(host, "aa11")).hasMessageContaining("whole id");
+  }
+
+  @Test
   void theRepositoryIsTheOperatorsOrTheLibrarysAndBlankMeansNone() {
     Map<String, String> images = new HashMap<>();
     images.put("hermes", "registry.example/hermes:pinned");
@@ -106,6 +133,14 @@ class FrameworksTest {
         .isInstanceOf(IllegalStateException.class).hasMessageContaining("share the id other");
     assertThatThrownBy(() -> new Frameworks(List.of(OTHER), props(Map.of(), "hermes"), clients))
         .isInstanceOf(IllegalStateException.class).hasMessageContaining("mc.default-framework");
+  }
+
+  @Test
+  void hermesClaimsNoneOfTheSurfacesItHasNot() {
+    assertThat(HERMES.files()).isNull();
+    assertThat(HERMES.runs()).isNull();
+    assertThat(HERMES.capabilities()).hasSize(11)
+        .doesNotContain(AgentFramework.Capability.FILES, AgentFramework.Capability.RUNS);
   }
 
   @Test

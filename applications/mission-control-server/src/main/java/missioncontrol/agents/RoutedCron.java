@@ -7,23 +7,30 @@ import missioncontrol.docker.Frameworks;
 import missioncontrol.framework.AgentCron;
 import missioncontrol.framework.AgentFramework;
 import missioncontrol.framework.DockerHostRef;
+import missioncontrol.schedules.ScheduledCron;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
 
-/** AgentCron for whichever framework runs in the container a call names — see {@link RoutedProfiles}. */
+/**
+ * AgentCron for whichever framework runs in the container a call names — see {@link RoutedProfiles}.
+ * One that can run its agents but not on time gets {@link ScheduledCron}, this server's own.
+ */
 @Primary
 @Component
 public class RoutedCron implements AgentCron {
 
   private final Frameworks frameworks;
+  private final ScheduledCron scheduled;
 
-  RoutedCron(Frameworks frameworks) {
+  RoutedCron(Frameworks frameworks, ScheduledCron scheduled) {
     this.frameworks = frameworks;
+    this.scheduled = scheduled;
   }
 
   private AgentCron target(DockerHostRef host, String containerId) {
     AgentFramework framework = frameworks.of(host, containerId);
     AgentCron target = framework.cron();
+    if (target == null && framework.runs() != null) return scheduled;
     if (target == null) {
       throw new UnsupportedOperationException(framework.label() + " agents have no scheduled jobs");
     }

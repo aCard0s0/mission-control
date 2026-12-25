@@ -19,7 +19,7 @@ storing packages route through it.
 
 ## Why this shape
 
-Four rules, spelled out at `secrets/SecretsAtRest.java:7`. Paraphrasing loses the point, so
+Four rules, spelled out at `secrets/SecretsAtRest.java:8`. Paraphrasing loses the point, so
 read them there; the load-bearing ones are:
 
 - **Seal on the way in, keep on blank.** No editor ever receives ciphertext, so a blank
@@ -37,7 +37,7 @@ each implemented all four over their own value record, and had already drifted: 
 submitted blank was a **400 in the catalog and a silent omission in a template** — which loses
 the credential and reports success. Rule 2 had drifted the other way: template MCP snapshots
 documented themselves as "matching the behavior of template-owned API keys", which did not
-re-seal at all (`secrets/SecretsAtRest.java:26`).
+re-seal at all (`secrets/SecretsAtRest.java:27`).
 
 Deliberately narrow: the class knows nothing about `StoredValue`, `TemplateMcpConfigValue`, or
 which DTO a redaction becomes. **It owns one envelope at a time**, and the wire and storage

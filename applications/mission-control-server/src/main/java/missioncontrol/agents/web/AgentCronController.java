@@ -1,5 +1,6 @@
 package missioncontrol.agents.web;
 
+import missioncontrol.audit.Audited;
 import missioncontrol.framework.AgentCron;
 import missioncontrol.agents.api.CreateCronJobRequest;
 import missioncontrol.agents.api.CronJobsDto;
@@ -39,6 +40,7 @@ class AgentCronController {
     return cron.list(hosts.requireConnected(hostId), containerId, name);
   }
 
+  @Audited
   @PostMapping
   public CronJobsDto create(
       @PathVariable String hostId,
@@ -48,6 +50,7 @@ class AgentCronController {
     return cron.create(hosts.requireConnected(hostId), containerId, name, request);
   }
 
+  @Audited
   @PatchMapping("/{jobId}")
   public CronJobsDto update(
       @PathVariable String hostId,
@@ -58,6 +61,7 @@ class AgentCronController {
     return cron.update(hosts.requireConnected(hostId), containerId, name, jobId, request);
   }
 
+  @Audited
   @PostMapping("/{jobId}/pause")
   public CronJobsDto pause(
       @PathVariable String hostId,
@@ -67,6 +71,7 @@ class AgentCronController {
     return cron.setEnabled(hosts.requireConnected(hostId), containerId, name, jobId, false);
   }
 
+  @Audited
   @PostMapping("/{jobId}/resume")
   public CronJobsDto resume(
       @PathVariable String hostId,
@@ -77,6 +82,7 @@ class AgentCronController {
   }
 
   /** Asks for the job on the next scheduler tick, rather than waiting for its schedule. */
+  @Audited
   @PostMapping("/{jobId}/run")
   public CronJobsDto runNow(
       @PathVariable String hostId,
@@ -86,6 +92,7 @@ class AgentCronController {
     return cron.runNow(hosts.requireConnected(hostId), containerId, name, jobId);
   }
 
+  @Audited
   @DeleteMapping("/{jobId}")
   public CronJobsDto remove(
       @PathVariable String hostId,

@@ -2,8 +2,9 @@ package missioncontrol.mcp;
 
 import missioncontrol.framework.McpServerDefinition;
 
-/** A structured environment variable or HTTP header supplied by the client. */
-public record ConfigValueInput(String key, String value, boolean secret, Boolean clear) {
+/** A structured environment variable or HTTP header supplied by the client. {@code secret} left
+ *  out means "decide for me": see {@code SecretsAtRest.settle}. */
+public record ConfigValueInput(String key, String value, Boolean secret, Boolean clear) {
 
   /**
    * What an MCP server's environment variable may be named.

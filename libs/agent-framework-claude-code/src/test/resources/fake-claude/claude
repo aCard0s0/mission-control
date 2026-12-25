@@ -1,0 +1,88 @@
+#!/usr/bin/env node
+// Plays `claude` where a signed-in one is not to be had: in this library's tests, and in the
+// throwaway container of the end-to-end check. What it answers is what 2.1.357 was seen to.
+//
+// It keeps to $CLAUDE_CONFIG_DIR, and is steered by files in .fake beside the agents' directory:
+//   agents    what `claude agents --json` prints        refused   an add-json body holding this fails
+//   auth      what `claude auth status` prints, or      calls     every argv it was called with
+//             `hangs`: it never ends
+//
+// A `-p` prompt steers itself, one instruction a line:
+//   fake:sleep SECONDS    fake:child (starts a process and waits for it)    fake:stubborn (no SIGTERM)
+//   fake:write FILE TEXT  fake:deny TOOL    fake:error TEXT    fake:garbage
+const fs = require('fs');
+const path = require('path');
+
+const args = process.argv.slice(2);
+const dir = process.env.CLAUDE_CONFIG_DIR;
+const control = path.join(dir, '..', '..', '.fake');
+const read = name => {
+  try { return fs.readFileSync(path.join(control, name), 'utf8'); } catch { return null; }
+};
+const fail = text => { console.error(text); process.exit(1); };
+
+fs.mkdirSync(control, { recursive: true });
+fs.appendFileSync(path.join(control, 'calls'), JSON.stringify(args) + '\n');
+
+function mcp([, verb, , , name, body]) {
+  const file = path.join(dir, '.claude.json');
+  const state = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
+  const servers = state.mcpServers ??= {};
+  if (verb === 'remove') {
+    if (!servers[name]) fail('No MCP server found');
+    delete servers[name];
+  } else {
+    if (servers[name]) fail('MCP server already exists');
+    const refused = read('refused');
+    if (refused && body.includes(refused)) fail('Invalid configuration');
+    servers[name] = JSON.parse(body);
+  }
+  fs.writeFileSync(file, JSON.stringify(state));
+}
+
+function auth() {
+  if (read('auth') === 'hangs') return setInterval(() => {}, 1000);
+  const status = read('auth') ?? JSON.stringify({
+    loggedIn: false, authMethod: 'none', apiProvider: 'firstParty', configDirectory: dir,
+  });
+  console.log(status);
+  process.exit(JSON.parse(status).loggedIn ? 0 : 1);
+}
+
+async function print() {
+  const prompt = fs.readFileSync(0, 'utf8');
+  if (!prompt.trim()) fail('Error: Input must be provided either through stdin or as a prompt argument when using --print');
+  const denials = [];
+  let error = null;
+  for (const line of prompt.split('\n')) {
+    const [, verb, rest = ''] = line.match(/^fake:(\w+) ?(.*)$/) ?? [];
+    if (verb === 'stubborn') process.on('SIGTERM', () => {});
+    if (verb === 'sleep') await new Promise(done => setTimeout(done, Number(rest) * 1000));
+    if (verb === 'child') {
+      const child = require('child_process').spawn('sleep', ['300']);
+      fs.writeFileSync(path.join(control, 'child'), String(child.pid));
+      await new Promise(done => child.on('exit', done));
+    }
+    if (verb === 'write') {
+      const [, file, text] = rest.match(/^(\S+) (.*)$/);
+      fs.mkdirSync(path.dirname(path.resolve(file)), { recursive: true });
+      fs.appendFileSync(file, text + '\n');
+    }
+    if (verb === 'deny') denials.push({ tool_name: rest, tool_use_id: 'toolu_1', tool_input: { command: 'curl example.com' } });
+    if (verb === 'error') error = rest;
+    if (verb === 'garbage') { console.log('Segmentation fault'); return; }
+  }
+  console.log(JSON.stringify({
+    type: 'result', subtype: 'success', is_error: error !== null, num_turns: 3,
+    result: error ?? `done in ${path.basename(process.cwd())}: ${prompt.trim().split('\n').at(-1)}`,
+    session_id: '11111111-2222-4333-8444-555555555555', permission_denials: denials,
+  }));
+  process.exitCode = error === null ? 0 : 1;
+}
+
+if (args[0] === 'mcp') mcp(args);
+else if (args[0] === 'agents') console.log(read('agents') ?? '[]');
+else if (args[0] === 'auth') auth();
+else if (args[0] === '--version') console.log('2.1.357 (Claude Code)');
+else if (args.includes('-p')) print();
+else fail('fake claude: not played: ' + args.join(' '));

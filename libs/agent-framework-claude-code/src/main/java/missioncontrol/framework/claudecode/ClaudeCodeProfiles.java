@@ -2,6 +2,7 @@ package missioncontrol.framework.claudecode;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import missioncontrol.agents.api.AgentAuthDto;
 import missioncontrol.agents.api.AgentMcpServerDto;
 import missioncontrol.agents.api.AgentProfileDto;
 import missioncontrol.agents.api.ContainerActivityDto;
@@ -22,8 +23,10 @@ import missioncontrol.framework.ProfileSpec;
 import missioncontrol.framework.ResourceConflictException;
 import missioncontrol.framework.Secrets;
 import missioncontrol.framework.SkillFolder;
+import missioncontrol.framework.UpstreamUnavailableException;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -58,6 +61,11 @@ class ClaudeCodeProfiles implements AgentProfiles {
   /** What {@code claude mcp} accepts, less a leading hyphen, which it would take for an option. */
   private static final Pattern MCP_NAME = Pattern.compile("[A-Za-z0-9_][A-Za-z0-9_-]*");
 
+  private static final String MCP_TEST = ClaudeCodeContainer.script("mcp-test.js");
+
+  /** Room for {@code npx} to fetch a server it has not run before, below the exec's own limit. */
+  private static final int MCP_TEST_TIMEOUT_MS = 45_000;
+
   /**
    * First line: where an agent with no working dir of its own starts — the rule
    * {@code claude-agent} applies. Then one agent per line.
@@ -77,12 +85,16 @@ class ClaudeCodeProfiles implements AgentProfiles {
   private final ClaudeCodeContainer container;
   private final ClaudeCodeSettings settings;
   private final ClaudeCodeSessions sessions;
+  private final ClaudeCodeLogin login;
+  private final ClaudeCodeRuns runs;
 
-  ClaudeCodeProfiles(
-      ClaudeCodeContainer container, ClaudeCodeSettings settings, ClaudeCodeSessions sessions) {
+  ClaudeCodeProfiles(ClaudeCodeContainer container, ClaudeCodeSettings settings,
+      ClaudeCodeSessions sessions, ClaudeCodeLogin login, ClaudeCodeRuns runs) {
     this.container = container;
     this.settings = settings;
     this.sessions = sessions;
+    this.login = login;
+    this.runs = runs;
   }
 
   // ── inventory ──────────────────────────────────────────────────────────────
@@ -115,9 +127,11 @@ class ClaudeCodeProfiles implements AgentProfiles {
   public List<AgentProfileDto> list(DockerHostRef host, String containerId) {
     try {
       Inventory inventory = inventory(host, containerId);
-      return inventory.names().stream()
-          .filter(name -> !creating.contains(key(containerId, name)))
-          .map(name -> read(host, containerId, name, inventory.defaultDir())).toList();
+      List<String> names = inventory.names().stream()
+          .filter(name -> !creating.contains(key(containerId, name))).toList();
+      Map<String, AgentAuthDto> logins = login.read(host, containerId, names);
+      return names.stream().map(name -> read(
+          host, containerId, name, inventory.defaultDir(), logins.get(name))).toList();
     } catch (ContainerNotRunningException stopped) {
       return List.of();
     }
@@ -125,11 +139,12 @@ class ClaudeCodeProfiles implements AgentProfiles {
 
   @Override
   public AgentProfileDto get(DockerHostRef host, String containerId, String name) {
-    return read(host, containerId, name, require(host, containerId, name).defaultDir());
+    return read(host, containerId, name, require(host, containerId, name).defaultDir(),
+        login.read(host, containerId, List.of(name)).get(name));
   }
 
   private AgentProfileDto read(
-      DockerHostRef host, String containerId, String name, String defaultDir) {
+      DockerHostRef host, String containerId, String name, String defaultDir, AgentAuthDto auth) {
     String dir = ClaudeCodePaths.configDir(name);
     Map<String, String> files = container.readFiles(host, containerId, List.of(
         ClaudeCodePaths.settings(dir), ClaudeCodePaths.state(dir), ClaudeCodePaths.instructions(dir),
@@ -170,7 +185,8 @@ class ClaudeCodeProfiles implements AgentProfiles {
         mcpServers,
         List.of(),
         GatewayDto.unknown(),
-        System.currentTimeMillis());
+        System.currentTimeMillis(),
+        auth);
   }
 
   private static ObjectNode parseSettings(String raw) {
@@ -463,11 +479,19 @@ class ClaudeCodeProfiles implements AgentProfiles {
     return servers(container.readFiles(host, containerId, List.of(path)).get(path));
   }
 
+  /**
+   * The definition may carry authentication headers, so it goes in over stdin. {@code claude mcp}
+   * takes it only as an argument, and gets it as one inside the container: that leaves it in a
+   * process list for the moment the command runs, and out of the daemon's events, which are kept.
+   */
   private void addJson(
       DockerHostRef host, String containerId, String profileName, String serverName, JsonNode json) {
-    // sensitive: the JSON may carry authentication headers
-    container.runSensitive(host, containerId, ClaudeCodeContainer.claude(profileName,
-        "mcp", "add-json", "--scope", "user", serverName, json.toString()), "write MCP configuration");
+    byte[] body = json.toString().getBytes(StandardCharsets.UTF_8);
+    List<String> command = new ArrayList<>(List.of("sh", "-c",
+        "json=\"$(head -c \"$1\")\"; shift; exec \"$@\" \"$json\"", "_", String.valueOf(body.length)));
+    command.addAll(ClaudeCodeContainer.claude(
+        profileName, "mcp", "add-json", "--scope", "user", serverName));
+    container.runSensitive(host, containerId, command, body, "write MCP configuration");
   }
 
   private void removeServer(
@@ -558,8 +582,23 @@ class ClaudeCodeProfiles implements AgentProfiles {
   @Override
   public McpTestResult testMcpServer(
       DockerHostRef host, String containerId, String profileName, String serverName) {
-    throw new UnsupportedOperationException(
-        "probing an MCP server is not available for Claude Code agents — run `claude mcp list`");
+    requireServer(servers(host, containerId, profileName), serverName);
+    long checkedAt = System.currentTimeMillis();
+    JsonNode answer;
+    try {
+      answer = ClaudeCodeSettings.JSON.readTree(container.run(host, containerId, List.of(
+          "node", "-e", MCP_TEST, "--", ClaudeCodePaths.state(ClaudeCodePaths.configDir(profileName)),
+          serverName, String.valueOf(MCP_TEST_TIMEOUT_MS))).stdout());
+    } catch (IOException e) {
+      throw new UpstreamUnavailableException("the MCP test answered with something that is not JSON", e);
+    }
+    if (answer.hasNonNull("error")) {
+      return new McpTestResult(serverName, "error", 0, null, answer.path("error").asText(), checkedAt);
+    }
+    List<String> tools = new ArrayList<>();
+    answer.path("tools").forEach(tool -> tools.add(tool.asText()));
+    return new McpTestResult(serverName, "connected", tools.size(), tools,
+        answer.path("latencyMs").asLong(), null, checkedAt);
   }
 
   // ── observability ──────────────────────────────────────────────────────────
@@ -580,8 +619,12 @@ class ClaudeCodeProfiles implements AgentProfiles {
       for (String name : inventory(host, containerId).names()) {
         if (creatingNow.contains(name)) continue;
         try {
-          int running = busySessions(container.run(host, containerId,
-              ClaudeCodeContainer.claude(name, "agents", "--json")).stdout());
+          // the larger of the two, since a headless run may be listed as a session as well
+          int running = Math.max(
+              busySessions(container.run(host, containerId,
+                  ClaudeCodeContainer.claude(name, "agents", "--json")).stdout()),
+              (int) runs.list(host, containerId, name, Integer.MAX_VALUE).stream()
+                  .filter(run -> !run.status().ended()).count());
           active += running;
           if (running > 0) busy.add(name);
         } catch (ContainerNotRunningException stopped) {
@@ -624,8 +667,7 @@ class ClaudeCodeProfiles implements AgentProfiles {
 
   @Override
   public List<LogLineDto> logs(DockerHostRef host, String containerId, String profileName, int tail) {
-    throw new UnsupportedOperationException(
-        "Claude Code agents keep no log — their sessions are the record");
+    return runs.logs(host, containerId, profileName, Math.clamp(tail, 1, 500));
   }
 
   // ── sessions ───────────────────────────────────────────────────────────────

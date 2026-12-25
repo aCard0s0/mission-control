@@ -1,6 +1,7 @@
 package missioncontrol.terminal;
 
 import java.time.Duration;
+import missioncontrol.framework.AgentFramework;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
@@ -16,7 +17,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *
  * @param maxSessions          global cap on concurrent terminals
  * @param maxSessionsPerClient per remote-address cap
- * @param idleTimeout          no client activity within this window → reap
+ * @param idleTimeout          nothing typed, printed or kept on screen within this window → reap
  * @param sessionMaxLifetime   absolute lifetime ceiling → reap
  * @param heartbeatInterval    ping cadence / reaper tick
  * @param pongTimeout          no pong within this of the last ping → dead browser, reap
@@ -43,5 +44,10 @@ public record TerminalProperties(
     // (RuntimeSpec.execUser) — the user every other exec runs as, because a root shell
     // writing into the data volume leaves files the agent itself can no longer read.
     // MC_TERMINAL_USER= (empty) keeps Docker's default; a value overrides for every framework.
+  }
+
+  /** Who a shell or a command runs as in a container of this framework; blank is Docker's default. */
+  public String userFor(AgentFramework framework) {
+    return user != null ? user : framework.runtime().execUser();
   }
 }

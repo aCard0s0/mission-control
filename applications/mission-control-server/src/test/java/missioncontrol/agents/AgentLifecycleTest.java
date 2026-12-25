@@ -1,7 +1,12 @@
 package missioncontrol.agents;
 
+import java.util.NoSuchElementException;
+import missioncontrol.schedules.ScheduleEngine;
+import missioncontrol.framework.ResourceConflictException;
 import missioncontrol.framework.AgentProfiles;
 
+import static org.mockito.Mockito.never;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
@@ -40,7 +45,9 @@ class AgentLifecycleTest {
 
   private final AgentProfiles profiles = mock(AgentProfiles.class);
   private final AgentMcpCatalogService mcpCatalog = mock(AgentMcpCatalogService.class);
-  private final AgentLifecycle lifecycle = new AgentLifecycle(profiles, mcpCatalog);
+  private final RoutedRuns runs = mock(RoutedRuns.class);
+  private final ScheduleEngine schedules = mock(ScheduleEngine.class);
+  private final AgentLifecycle lifecycle = new AgentLifecycle(profiles, mcpCatalog, runs, schedules);
 
   @Test
   void deletingAProfileAlsoDropsItsCatalogLinks() {
@@ -51,6 +58,30 @@ class AgentLifecycleTest {
     InOrder order = inOrder(profiles, mcpCatalog);
     order.verify(profiles).delete(HOST, CONTAINER, "scout");
     order.verify(mcpCatalog).deleteAgentLinks(HOST, CONTAINER, "scout");
+  }
+
+  @Test
+  void anAgentThatRunsOrIsScheduledToIsNotDeleted() {
+    when(runs.busy(HOST, CONTAINER, "scout")).thenReturn(true);
+    assertThrows(ResourceConflictException.class, () -> lifecycle.delete(HOST, CONTAINER, "scout"));
+
+    when(runs.busy(HOST, CONTAINER, "scout")).thenReturn(false);
+    // asked for by a name or a shortened id, the schedule is still found under the whole one
+    when(runs.fullId(HOST, CONTAINER)).thenReturn("c1-whole");
+    when(schedules.using("c1-whole", "scout")).thenReturn(List.of("desk"));
+    assertTrue(assertThrows(ResourceConflictException.class,
+        () -> lifecycle.delete(HOST, CONTAINER, "scout")).getMessage().contains("desk"));
+
+    verify(profiles, never()).delete(any(), any(), any());
+  }
+
+  @Test
+  void anAgentThatIsGoneAlreadyCanStillBeDeletedAgain() {
+    when(runs.busy(HOST, CONTAINER, "scout")).thenThrow(new NoSuchElementException("unknown"));
+
+    lifecycle.delete(HOST, CONTAINER, "scout");
+
+    verify(profiles).delete(HOST, CONTAINER, "scout");
   }
 
   @Test

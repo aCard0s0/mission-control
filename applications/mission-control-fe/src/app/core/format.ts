@@ -33,7 +33,13 @@ export function ago(ts: number | null): string {
   return `${Math.floor(d / DAY)}d ago`;
 }
 
+/** `1m 20s` — how long something took. */
+export function span(ms: number): string {
+  return elapsed(Date.now() - ms);
+}
+
 export function until(ts: number): string {
+  if (ts === Number.POSITIVE_INFINITY) return 'not due';
   const d = ts - Date.now();
   if (d <= 0) return 'due';
   if (d < MIN) return '<1m';

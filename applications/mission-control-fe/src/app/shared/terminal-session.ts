@@ -35,6 +35,19 @@ export type TermStatus = 'idle' | 'connecting' | 'connected' | 'closed';
  *  sash drag or a window resize costs one fit rather than one per frame. */
 const FIT_SETTLE_MS = 120;
 
+/** How often a pane that is on screen tells the server so. The server closes a shell nobody has
+ *  used for 30 minutes, and reading one is use that sends nothing by itself. */
+const KEEPALIVE_MS = 60_000;
+
+/** What the server's close reasons mean to whoever is looking at the pane. One it does not name
+ *  here is shown as it came. */
+const CLOSE_REASONS: Record<string, string> = {
+  'terminal idle': 'not used for a while',
+  'terminal max-lifetime': 'maximum session length reached',
+  'terminal pong-timeout': 'this browser stopped answering',
+  'terminal ping-failed': 'connection lost',
+};
+
 /** Rows of history a pane keeps. */
 const SCROLLBACK_ROWS = 4000;
 
@@ -76,7 +89,8 @@ const newId = (): string => `t-${Date.now().toString(36)}-${uid++}`;
  * ({@link fitLater}), and that is the whole of its relationship with layout.
  *
  * Wire protocol: binary frames carry raw bytes; a text frame
- * {"type":"resize","cols":..,"rows":..} sets size.
+ * {"type":"resize","cols":..,"rows":..} sets size, and {"type":"keepalive"}
+ * says the pane is still on screen.
  */
 export class TerminalSession {
   readonly id: string;
@@ -140,6 +154,7 @@ export class TerminalSession {
   /** whether {@link pending} ends in a newline — false for an inserted line */
   private pendingSubmit = true;
   private pendingTimer: ReturnType<typeof setTimeout> | null = null;
+  private keepalive: ReturnType<typeof setInterval> | null = null;
 
   /**
    * @param socketUrl how to reach a shell for `target` — see {@link HermesApi.terminalSocketUrl}.
@@ -227,6 +242,7 @@ export class TerminalSession {
       this.status.set('connected');
       this.term?.writeln(`\x1b[2m── ${label} ──\x1b[0m`);
       this.fitNow();
+      this.startKeepalive(ws);
       // safety net for a shell that prints no prompt — see flushCommand()
       if (this.pending) {
         this.pendingTimer = setTimeout(() => this.flushCommand(ws), 1500);
@@ -242,12 +258,30 @@ export class TerminalSession {
       this.floorCols = Math.max(this.floorCols, this.term?.cols ?? 0);
       this.flushCommand(ws);
     };
-    ws.onclose = () => {
+    ws.onclose = event => {
       if (this.ws !== ws) return;   // superseded by a newer socket
       this.clearPending();
+      this.stopKeepalive();
       this.status.set('closed');
-      this.term?.write('\r\n\x1b[2m[session closed — ↻ to reconnect]\x1b[0m\r\n');
+      const why = CLOSE_REASONS[event.reason] ?? event.reason;
+      this.term?.write(`\r\n\x1b[2m[session closed${why ? `: ${why}` : ''} — ↻ to reconnect]\x1b[0m\r\n`);
     };
+  }
+
+  /** A pane in a background tab or behind another one is not being read, and sends nothing: the
+   *  idle limit is there to collect exactly those. */
+  private startKeepalive(ws: WebSocket): void {
+    this.stopKeepalive();
+    this.keepalive = setInterval(() => {
+      if (this.visible && document.visibilityState === 'visible' && ws.readyState === WebSocket.OPEN) {
+        ws.send('{"type":"keepalive"}');
+      }
+    }, KEEPALIVE_MS);
+  }
+
+  private stopKeepalive(): void {
+    if (this.keepalive !== null) clearInterval(this.keepalive);
+    this.keepalive = null;
   }
 
   /**
@@ -446,6 +480,7 @@ export class TerminalSession {
 
   dispose(): void {
     this.clearPending();
+    this.stopKeepalive();
     if (this.settleTimer !== null) clearTimeout(this.settleTimer);
     this.ws?.close(1000);
     this.observer?.disconnect();

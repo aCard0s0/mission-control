@@ -38,8 +38,8 @@ found by component scan; another framework is another library and one dependency
 
 An `AgentFramework` says how its container is built (`RuntimeSpec`: image, data mount, exec
 user, gateway command, reserved mounts), how a fresh one is bootstrapped and judged ready, and
-hands over the surfaces it implements: `AgentProfiles` always, `AgentSetup`, `AgentCron` and
-`AgentWebhooks` when it has them. `docker/Frameworks` resolves a container to its framework —
+hands over the surfaces it implements: `AgentProfiles` always, `AgentSetup`, `AgentCron`,
+`AgentWebhooks`, `AgentFiles` and `AgentRuns` when it has them. `docker/Frameworks` resolves a container to its framework —
 the `mc.framework` label, else the image, else `MC_DEFAULT_FRAMEWORK` — and `agents/Routed*`
 are the beans the controllers hold: each call is one resolve and one delegate. A surface the
 framework lacks throws `UnsupportedOperationException`, which is HTTP 501.
@@ -63,7 +63,8 @@ its MCP servers, API keys and logs are container-wide where Hermes' are per prof
   remote Docker host, push the image to a registry and set `MC_CLAUDE_CODE_IMAGE` to its name.
 - **The container idles.** Claude Code has no gateway: `sleep infinity` keeps the container up, and
   an agent runs when someone opens it (`claude-agent <name>`, which the terminal shortcut types) or
-  execs `claude -p`. `claude-agent` never skips permission prompts.
+  when a [headless run](#where-the-framework-has-no-scheduler) is asked for. `claude-agent` never
+  skips permission prompts, and a run never may.
 - **One agent is one `CLAUDE_CONFIG_DIR`** below `/data/profiles/`: its own login, settings, skills,
   MCP servers and history. `/data/workspace` is shared, and survives an agent's deletion.
 - **Signing in** is `/login` in the agent's terminal, an API key given to the agent, or
@@ -76,8 +77,13 @@ its MCP servers, API keys and logs are container-wide where Hermes' are per prof
 - **Sessions are read-only**, parsed from transcripts whose format is internal to Claude Code. What
   the reader does not know it skips, so a release that changes the format shows fewer rows rather
   than an error.
-- **501:** cron, webhooks, the setup page, pause, clone, logs, hub skills, testing or disabling an
-  MCP server, deleting a session, and custom inference endpoints.
+- **What a run may do is in the agent's `settings.json`**: `permissions` as Claude Code reads them,
+  and `effortLevel`, which Claude Code itself ignores there for current models. So Mission Control
+  passes effort and permission mode as flags.
+- **MCP servers are tested from inside** (`mcp-test.js`), over the container's own network, with the
+  values its entry holds. They are taken out of any error before it leaves the container.
+- **501:** webhooks, the setup page, pause, clone, hub skills, disabling an MCP server, deleting a
+  session, and custom inference endpoints.
 
 ## How the pieces fit
 
@@ -106,7 +112,7 @@ its MCP servers, API keys and logs are container-wide where Hermes' are per prof
 - **SQLite** (file at `MC_DB_PATH`, volume `/data`) holds only dashboard-owned
   concepts that have no Hermes home: Docker hosts, MCP catalog definitions and
   agent links, profile templates, model providers, retained MCP volume metadata,
-  ops board tasks, the prompt library, and the skill and guide libraries — a skill
+  schedules for a framework that has no scheduler, the audit log, ops board tasks, the prompt library, and the skill and guide libraries — a skill
   hermes cannot install by name has nowhere else to live, since there is no
   `hermes skills create`. Single-connection pool; no database server.
 
@@ -191,6 +197,23 @@ and a profile that cannot be read loses only its own entries.
 A route's HMAC secret is stored by hermes in plaintext and the sending provider
 needs it, so the listing carries only a masked tail and revealing it in full is a
 separate, deliberate request.
+
+#### Where the framework has no scheduler
+
+Claude Code can run a prompt and exit (`claude -p`), and that is all. Two things are added, each
+where its state belongs:
+
+- **A run is the container's** (`runs.js`). The exec that starts one leaves a supervisor process
+  behind and returns; the record is a folder in the agent's own directory. So a run outlives the
+  request, a restart of Mission Control, and nothing else: a container that stops takes its runs
+  with it, and they read as interrupted.
+- **A schedule is Mission Control's** (`schedules/`, SQLite). The image has no cron, its main process
+  only sleeps, and a loop inside it would end with every update. A sequence also spans agents, which
+  no single one of them could own. The engine saves a step's run id before it launches it, and the
+  container launches an id once, which together make a restart at any point safe.
+
+The jobs of one agent (`…/{name}/cron`) are the same routes for every framework: `RoutedCron` hands
+them to the framework's own scheduler, or to `ScheduledCron` where there is none.
 
 #### Host access is the operator's choice, never a guess
 
@@ -372,10 +395,12 @@ WebSocket frames carry raw terminal bytes; a text frame (`{"type":"resize",…}`
 | `MC_API_BASE_URL` | `` (same origin) | only for split FE/BE deployments |
 | `MC_PORT` | `8080` | server port |
 | `MC_TERMINAL_USER` | unset | container user the web terminal's shell runs as; unset takes the framework's own (`hermes`, `node`) |
+| `MC_TERMINAL_IDLE_TIMEOUT` | `30m` | how long a terminal that nobody types in, no output reaches and no dashboard shows stays open |
 | `MC_SECRET_KEY` | required | AES key for encrypted template secrets; `./mc` creates and reuses it automatically |
 | `MC_SECRET_KEY_PREVIOUS` | empty | prior key accepted temporarily during rotation |
 | `MC_AUTH_TOKEN` | required | the access token every API call and terminal must present, 32+ characters of `A-Za-z0-9_-`; `./mc` creates it, `./mc token` prints it |
 | `MC_MCP_MODE` | `full` | what `POST /mcp` lets an agent do: `full`, `read` (GET only) or `off` (404). Unknown value fails startup |
+| `MC_MCP_EXEC` | `false` | whether an agent on `POST /mcp` may also run commands, change files, use saved credentials and widen another agent's permissions. The dashboard may either way |
 | `MC_CORS_ORIGINS` | the `ng serve` origins | where the dashboard is served from. Origins allowed to write, and (with loopback) the only `Host` names answered |
 | `MC_LOG_LEVEL` | `INFO` | level for `missioncontrol` only; `DEBUG` adds per-operation detail without turning on the libraries' own logging |
 
@@ -483,6 +508,15 @@ way a webhook listener is reachable.
   terminal are all behind it — and MCP changes nothing about that. `MC_MCP_MODE=read` limits the
   tool to `GET` — a guard rail for a cooperative agent, not a boundary, since the agent still
   holds the token and can call the REST API directly; `off` unmounts the route (404). The webhook secret route is refused in every mode.
+- **Running commands and changing files is off over MCP** until `MC_MCP_EXEC=true`
+  (`audit/McpExecSwitch`). An agent acts on text it reads, output of other agents included, and
+  these routes turn a sentence in that text into a command. So do a skill and a stdio MCP server once
+  the agent that gets them can be run, and a saved credential goes wherever its server's url says:
+  `agents/RoutedProfiles` and `AgentMcpController` ask the same switch. Off, those ways are closed;
+  another is not, since deploying a container also runs code. Every run, command and file change is
+  kept in the audit log (`audit/`, `GET /api/audit`), without arguments or contents.
+- `POST …/exec` and the file routes need a container that is positively an agent's: the framework
+  fallback that serves a page would have let them into a database on the same host.
 - `HostGuard` applies to `/mcp` like any route: `Host` must be loopback or named in
   `MC_CORS_ORIGINS`. An agent in a container reaching Mission Control as
   `host.docker.internal:8080` needs that name (with the port) listed, or it gets a 403.

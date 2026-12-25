@@ -19,6 +19,9 @@ import java.util.List;
  * @param providers      the model provider keys an agent can run on; empty means any
  * @param keyOptional    whether an agent can be created without its provider's API key, because
  *                       the framework has a login of its own
+ * @param signIn         what an operator types to sign one agent in, with {@link #NAME} where its
+ *                       name goes; null when agents have no login of their own
+ * @param logs           where an agent's log lines come from, with {@link #NAME} likewise
  */
 public record Presentation(
     String defaultSession,
@@ -28,8 +31,10 @@ public record Presentation(
     String configFile,
     boolean configEditable,
     List<String> providers,
-    boolean keyOptional) {
+    boolean keyOptional,
+    String signIn,
+    String logs) {
 
-  /** Stands for the agent's name in {@link #namedSession}. */
+  /** Stands for the agent's name in {@link #namedSession}, {@link #signIn} and {@link #logs}. */
   public static final String NAME = "{name}";
 }

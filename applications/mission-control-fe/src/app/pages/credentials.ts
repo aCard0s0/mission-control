@@ -175,6 +175,20 @@ export class CredentialsPage {
     if (id) this.cancel();
   }
 
+  /** Marks one entry secret and changes nothing else. Its value stays where it is: a blank box is
+   *  how a save says "keep what you hold", and the server seals it on the way back in. */
+  protected async makeSecret(credential: Credential, key: string): Promise<void> {
+    await this.store.save({
+      name: credential.name,
+      description: credential.description,
+      entries: credential.entries.map(e => ({
+        key: e.key,
+        value: e.secret || e.key === key ? '' : e.value,
+        secret: e.secret || e.key === key,
+      })),
+    }, credential.id);
+  }
+
   protected async remove(credential: Credential): Promise<void> {
     if (!await this.confirm.ask({
       title: 'delete credential',

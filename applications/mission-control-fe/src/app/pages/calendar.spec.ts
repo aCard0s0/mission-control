@@ -5,8 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CronJob } from '../core/models';
 import { CalendarPage } from './calendar';
 import { TestFixture, el, field, fill, press, settle } from '../testing/dom';
-import { cronJob } from '../testing/models';
-import { provideStores } from '../testing/store';
+import { FRAMEWORKS, cronJob } from '../testing/models';
+import { knowFrameworks, provideStores } from '../testing/store';
 
 /** A Wednesday, so the Monday-first grid has to lead with the previous month. */
 const TODAY = new Date('2026-04-15T09:00:00Z');
@@ -210,5 +210,30 @@ describe('CalendarPage job form', () => {
 
     expect(el(fixture).querySelector('.form')).toBeNull();
     expect(store.jobs.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('CalendarPage for agents whose jobs Mission Control runs', () => {
+  it('offers what its own scheduler can do, and leaves Hermes\' words out', async () => {
+    const store = storeStub([job('j-1', at('2026-04-15T09:00:00Z'))]);
+    store.containers.selected.set({ id: 'c-1', name: 'claude', framework: 'claude-code' } as never);
+    const { fixture } = render(store);
+    knowFrameworks(FRAMEWORKS);
+    await settle(fixture);
+    expect(el(fixture).textContent).not.toContain('hermes cron add');
+    expect(el(fixture).textContent).toContain('No schedules in this container');
+    expect(el(fixture).querySelector('.job-meta')!.textContent).not.toContain('→');
+
+    press(fixture, '+ schedule job');
+    await settle(fixture);
+    expect(el(fixture).textContent).not.toContain('deliver to');
+    expect(el(fixture).textContent).not.toContain('every monday');
+
+    await fill(fixture, 'name', 'sweep');
+    await fill(fixture, 'schedule', 'every 30m');
+    await fill(fixture, 'prompt', 'sweep up');
+    press(fixture, 'create', '.form-actions');
+    await settle(fixture);
+    expect(store.jobs.create).toHaveBeenCalledWith('c-1', 'a-1', 'sweep', 'every 30m', 'sweep up', 'local');
   });
 });

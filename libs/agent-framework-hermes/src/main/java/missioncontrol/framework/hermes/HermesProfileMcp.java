@@ -43,6 +43,7 @@ class HermesProfileMcp {
   private static final Pattern TOOL_COUNT = Pattern.compile("(?i)\\b(\\d+)\\s+tools?\\b");
   private static final Pattern DISCOVERED_TOOL_COUNT =
       Pattern.compile("(?i)tools discovered:\\s*(\\d+)");
+  private static final Pattern TOOL_ROW = Pattern.compile("(?m)^ {4}([^\\s:]+)(?: .*)?$");
   private static final Pattern MCP_CONNECTED = Pattern.compile("(?m)^\\s*[✓✔]\\s+Connected \\(");
 
   /** As in {@code HostService}: a reachability probe is evidence for about this long. */
@@ -301,7 +302,8 @@ class HermesProfileMcp {
     int discoveredTools = Math.max(entry.tools(), parseToolCount(probeOutput));
 
     McpTestResult result = probe.exitCode() == 0 && mcpProbeSucceeded(probeOutput)
-        ? new McpTestResult(serverName, "connected", discoveredTools, latencyMs, null, checkedAt)
+        ? new McpTestResult(serverName, "connected", discoveredTools, parseToolNames(probeOutput),
+            latencyMs, null, checkedAt)
         : new McpTestResult(serverName, "error", discoveredTools, null,
             scrub(probeError(probe.stdout(), probe.stderr()), server), checkedAt);
     cache(cacheKey, entry, result);
@@ -316,6 +318,16 @@ class HermesProfileMcp {
     matcher = DISCOVERED_TOOL_COUNT.matcher(text);
     while (matcher.find()) count = Math.max(count, Integer.parseInt(matcher.group(1)));
     return count;
+  }
+
+  /** The table under "Tools discovered", one indented {@code name  description} per line. Empty
+   *  when hermes prints it some other way: the count is what a caller relies on. */
+  static List<String> parseToolNames(String output) {
+    String clean = ANSI.matcher(output == null ? "" : output).replaceAll("");
+    Matcher header = DISCOVERED_TOOL_COUNT.matcher(clean);
+    if (!header.find()) return List.of();
+    return TOOL_ROW.matcher(clean.substring(header.end())).results()
+        .map(row -> row.group(1)).toList();
   }
 
   static boolean mcpProbeSucceeded(String output) {

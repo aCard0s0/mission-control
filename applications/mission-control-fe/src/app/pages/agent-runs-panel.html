@@ -1,0 +1,85 @@
+<div class="panel" data-reveal>
+  <div class="panel-h">HEADLESS RUNS <span class="spacer"></span>
+    <button class="btn sm ghost" (click)="refresh()">refresh</button>
+  </div>
+  <div class="panel-b">
+    <div class="start">
+      <div class="field">
+        <label for="run-prompt">prompt — the agent works on it alone, and nobody is asked for permission</label>
+        <textarea id="run-prompt" class="input" rows="3" [(ngModel)]="prompt" placeholder="What should the agent do?"></textarea>
+      </div>
+      @if (agent().auth?.signedIn === false) {
+        <p class="lock-hint">this agent is signed out — a run of it ends as an error until it is signed in</p>
+      }
+      <button class="btn primary" [disabled]="!prompt.trim() || starting()" (click)="start()">{{ starting() ? 'starting…' : 'run' }}</button>
+    </div>
+
+    @for (r of runs() ?? []; track r.runId) {
+      <div class="run">
+        <div class="run-row mono">
+          <mc-status [status]="r.status" [label]="r.status.replace('_', ' ')" [live]="r.status === 'running'" />
+          <button class="linklike prompt" [attr.aria-expanded]="open()?.runId === r.runId" (click)="toggle(r)">{{ r.prompt }}</button>
+          @if (r.denials.length) { <span class="chip warn">{{ r.denials.length }} denied</span> }
+          <span class="faint">{{ ago(r.createdAt) }}{{ r.startedAt && r.endedAt ? ' · ' + span(r.endedAt - r.startedAt) : '' }}</span>
+          @if (inFlight(r)) { <button class="btn sm danger ghost" (click)="cancel(r)">cancel</button> }
+        </div>
+        @if (open(); as o) {
+          @if (o.runId === r.runId) {
+            <div class="run-open">
+              @if (o.error) { <p class="bad mono">{{ o.error }}</p> }
+              @if (o.denials.length) {
+                <div class="cap mono faint">DENIED — it wanted these and was not allowed to</div>
+                <ul class="denials mono">
+                  @for (d of o.denials; track $index) { <li><b>{{ d.tool }}</b> {{ d.input }}</li> }
+                </ul>
+              }
+              @if (o.result) {
+                <pre class="file mono">{{ o.result }}</pre>
+                @if (o.resultTruncated) { <p class="lock-hint">cut here — the session holds all of it</p> }
+              }
+              <p class="faint mono facts">
+                {{ o.permissionMode ?? 'dontAsk' }} · effort {{ o.effort ?? 'default' }}
+                @if (o.turns !== null) { · {{ o.turns }} turns }
+                @if (o.exitCode !== null) { · exit {{ o.exitCode }} }
+                @if (o.sessionId) { · session {{ o.sessionId }} }
+              </p>
+            </div>
+          }
+        }
+      </div>
+    }
+    @if (runs()?.length === 0) { <p class="dim">No runs yet.</p> }
+  </div>
+</div>
+
+<div class="panel" data-reveal>
+  <div class="panel-h">RUN SETTINGS <span class="spacer"></span>
+    @if (saved()) { <span class="chip on">saved ✓</span> }
+    <button class="btn sm primary" [disabled]="!settingsLoaded() || saving()" (click)="saveSettings()">{{ saving() ? 'saving…' : 'save' }}</button>
+  </div>
+  <div class="panel-b settings">
+    <div class="field">
+      <label for="run-effort">effort</label>
+      <select id="run-effort" class="select" [(ngModel)]="effort">
+        <option value="">model's own</option>
+        @for (e of efforts; track e) { <option [value]="e">{{ e }}</option> }
+      </select>
+    </div>
+    <div class="field">
+      <label for="run-mode">permission mode</label>
+      <select id="run-mode" class="select" [(ngModel)]="permissionMode">
+        <option value="">not set — dontAsk</option>
+        @for (m of modes; track m) { <option [value]="m">{{ m }}</option> }
+      </select>
+    </div>
+    <div class="field">
+      <label for="run-allow">allow — one rule a line</label>
+      <textarea id="run-allow" class="input" rows="6" spellcheck="false" [(ngModel)]="allow" placeholder="Read&#10;Bash(git log *)&#10;mcp__server__tool"></textarea>
+    </div>
+    <div class="field">
+      <label for="run-deny">deny — outranks every allow</label>
+      <textarea id="run-deny" class="input" rows="6" spellcheck="false" [(ngModel)]="deny"></textarea>
+    </div>
+    <p class="lock-hint">kept in the agent's settings.json: the rules hold in its terminal sessions as well</p>
+  </div>
+</div>

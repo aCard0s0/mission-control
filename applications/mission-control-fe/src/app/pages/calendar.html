@@ -64,7 +64,7 @@
           <div class="form-title mono">{{ editing() ? 'EDIT JOB' : 'NEW JOB' }}</div>
           <div class="field"><label for="job-name">name</label><input id="job-name" class="input" [(ngModel)]="fName" placeholder="Morning briefing" /></div>
           <div class="field">
-            <label for="job-schedule-cron-every">schedule — cron, "every 30m", "every monday 9am", ISO</label>
+            <label for="job-schedule-cron-every">schedule — {{ ours() ? 'cron, "every 30m", "every 2h"' : 'cron, "every 30m", "every monday 9am", ISO' }}</label>
             <input id="job-schedule-cron-every" class="input" [(ngModel)]="fSchedule" placeholder="0 7 * * 1-5" />
             <div class="presets">
               @for (p of presets; track p.value) {
@@ -96,7 +96,9 @@
                 @for (a of agents.forSelectedContainer(); track a.id) { <option [value]="a.id">{{ a.name }}</option> }
               </select>
             </div>
-            <div class="field"><label for="job-deliver-to">deliver to</label><input id="job-deliver-to" class="input" [(ngModel)]="fDeliver" placeholder="slack #ops" /></div>
+            @if (!ours()) {
+              <div class="field"><label for="job-deliver-to">deliver to</label><input id="job-deliver-to" class="input" [(ngModel)]="fDeliver" placeholder="slack #ops" /></div>
+            }
           </div>
           <div class="form-actions">
             <button class="btn ghost" (click)="cancelForm()">cancel</button>
@@ -123,7 +125,7 @@
           <div class="job-meta mono faint">
             <span>{{ j.schedule }}</span>
             <span>@{{ agentName(j.agentId) }}</span>
-            <span>→ {{ j.deliverTo }}</span>
+            @if (!ours()) { <span>→ {{ j.deliverTo }}</span> }
             <span>{{ j.lastRun ? 'last ' + ago(j.lastRun) + ' ' + (j.lastStatus ?? '') : 'never ran' }}</span>
           </div>
           <div class="job-prompt mono dim">“{{ j.prompt }}”</div>
@@ -132,8 +134,10 @@
 
       @if (!dayJobs().length && !creating()) {
         <p class="dim empty-note">No jobs {{ selectedDay() ? 'on this day' : 'in this container' }}.</p>
-        <p class="lock-hint">equivalent CLI: <code>hermes cron add "every monday 9am" "&lt;prompt&gt;"</code></p>
+        @if (!ours()) { <p class="lock-hint">equivalent CLI: <code>hermes cron add "every monday 9am" "&lt;prompt&gt;"</code></p> }
       }
     </div>
   </div>
 </div>
+
+<mc-schedules-panel />

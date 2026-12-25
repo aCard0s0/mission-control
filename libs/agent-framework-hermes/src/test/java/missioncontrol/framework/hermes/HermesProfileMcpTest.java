@@ -398,6 +398,18 @@ class HermesProfileMcpTest {
     assertEquals(false, HermesProfileMcp.mcpProbeSucceeded("  ✗ Connection failed (7000ms)"));
   }
 
+  @Test
+  void theToolNamesHermesPrintsUnderTheCountAreRead() {
+    // as `hermes mcp test` 2026.8 prints it, colours included
+    String output = "  Testing 'files'...\n  Transport: HTTP → http://files/mcp\n  Auth: none\n"
+        + "  ✓ Connected (25ms)\n  ✓ Tools discovered: 2\n\n"
+        + "    \u001B[32mread_file\u001B[0m              Reads a file: any file\n"
+        + "    \u001B[32mlist\u001B[0m                   \n\n";
+
+    assertEquals(List.of("read_file", "list"), HermesProfileMcp.parseToolNames(output));
+    assertEquals(List.of(), HermesProfileMcp.parseToolNames("  ✓ Connected (25ms)\n  ✓ Tools discovered: 2\n"));
+  }
+
   @SuppressWarnings("unchecked")
   private static Map<String, Object> yamlMap(String config) {
     return (Map<String, Object>) new Yaml().load(config);

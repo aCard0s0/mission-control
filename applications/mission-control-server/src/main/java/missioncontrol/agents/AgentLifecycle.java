@@ -4,6 +4,10 @@ import missioncontrol.framework.AgentProfiles;
 
 import missioncontrol.agents.api.AgentProfileDto;
 import missioncontrol.framework.DockerHostRef;
+import missioncontrol.framework.ResourceConflictException;
+import missioncontrol.schedules.ScheduleEngine;
+import java.util.List;
+import java.util.NoSuchElementException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -56,10 +60,15 @@ public class AgentLifecycle {
 
   private final AgentProfiles profiles;
   private final AgentMcpCatalogService mcpCatalog;
+  private final RoutedRuns runs;
+  private final ScheduleEngine schedules;
 
-  public AgentLifecycle(AgentProfiles profiles, AgentMcpCatalogService mcpCatalog) {
+  public AgentLifecycle(AgentProfiles profiles, AgentMcpCatalogService mcpCatalog, RoutedRuns runs,
+      ScheduleEngine schedules) {
     this.profiles = profiles;
     this.mcpCatalog = mcpCatalog;
+    this.runs = runs;
+    this.schedules = schedules;
   }
 
   /**
@@ -67,11 +76,33 @@ public class AgentLifecycle {
    *
    * <p>The links are dashboard-owned rows keyed by profile name; leaving them behind would
    * resurrect MCP entries on a later profile that happens to reuse the name.
+   *
+   * <p>Refused while the agent has a run in flight, which keeps its record in the very folder
+   * this would remove, and while a schedule would start it again.
    */
   public void delete(DockerHostRef host, String containerId, String name) {
+    // schedules are kept under the whole id, and Docker takes a name or a shortened one as well
+    List<String> using = schedules.using(runs.fullId(host, containerId), name);
+    if (!using.isEmpty()) {
+      throw new ResourceConflictException("agent " + name + " is part of a schedule that has not ended: "
+          + String.join(", ", using));
+    }
+    if (busy(host, containerId, name)) {
+      throw new ResourceConflictException(
+          "agent " + name + " has a run in flight — cancel it or let it end first");
+    }
     profiles.delete(host, containerId, name);
     cleanUp("catalog links for agent " + name,
         () -> mcpCatalog.deleteAgentLinks(host, containerId, name));
+  }
+
+  /** One that is gone already has none, and deleting it again has to stay possible. */
+  private boolean busy(DockerHostRef host, String containerId, String name) {
+    try {
+      return runs.busy(host, containerId, name);
+    } catch (NoSuchElementException gone) {
+      return false;
+    }
   }
 
   /**

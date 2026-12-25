@@ -2,6 +2,7 @@ package missioncontrol.mcp;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import missioncontrol.agents.api.RedactedOverMcp;
 import missioncontrol.framework.ResourceConflictException;
 import missioncontrol.mcp.McpServerRepository.ServerRow;
 import missioncontrol.secrets.SecretsAtRest;
@@ -89,23 +90,16 @@ class McpConfigStore {
     List<StoredValue> result = new ArrayList<>();
     for (ConfigValueInput item : input) {
       if (item.shouldClear()) continue;
-      String stored = item.secret()
-          ? secrets.sealOrKeep(item.value(), priorEnvelope(previous, item.key()), item.key())
-          : item.value() == null ? "" : item.value();
-      result.add(new StoredValue(item.key(), stored, item.secret()));
+      StoredValue old = previous.get(item.key());
+      boolean wasSecret = old != null && old.secret();
+      SecretsAtRest.Submission value = SecretsAtRest.settle(item.key(), item.value(), item.secret(),
+          old == null || wasSecret ? null : old.value(), wasSecret);
+      String stored = value.secret()
+          ? secrets.sealOrKeep(value.value(), wasSecret ? old.value() : null, item.key())
+          : value.value() == null ? "" : value.value();
+      result.add(new StoredValue(item.key(), stored, value.secret()));
     }
     return List.copyOf(result);
-  }
-
-  /**
-   * The envelope a blank submission may carry forward, or null when there is none to keep.
-   *
-   * <p>A stored value that was not marked secret is not one: it is readable plaintext, and
-   * promoting it to a secret's envelope would hand back something never encrypted.
-   */
-  private static String priorEnvelope(Map<String, StoredValue> previous, String key) {
-    StoredValue old = previous.get(key);
-    return old == null || !old.secret() ? null : old.value();
   }
 
   // ── decryption ─────────────────────────────────────────────────────────────
@@ -150,10 +144,14 @@ class McpConfigStore {
     }
   }
 
-  /** Values as the API exposes them: a secret is reported as set/recoverable, never returned. */
+  /** Values as the API exposes them: a secret is reported as set/recoverable, never returned,
+   *  and a plain value that looks like one is not shown to an agent either. */
   List<ConfigValueDto> redact(List<StoredValue> values) {
     return values.stream().map(value -> {
-      if (!value.secret()) return new ConfigValueDto(value.key(), value.value(), false, true, true);
+      if (!value.secret()) {
+        return new ConfigValueDto(value.key(),
+            RedactedOverMcp.plainValue(value.key(), value.value()), false, true, true);
+      }
       boolean set = value.value() != null;
       return new ConfigValueDto(value.key(), null, true, set, secrets.isRecoverable(value.value()));
     }).toList();

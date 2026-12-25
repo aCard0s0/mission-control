@@ -89,6 +89,10 @@ mc:
   # for an agent that should look but not touch. Anything else fails startup.
   mcp:
     mode: ${MC_MCP_MODE:full}
+    # Whether that endpoint may also run commands, change files, use saved credentials and
+    # widen an agent's permissions.
+    # Off: the token allows all of it elsewhere, but an agent there acts on text it has read.
+    exec: ${MC_MCP_EXEC:false}
   # AES key material for encrypting profile-template secrets at rest. Required: the
   # app fails to start when unset unless allow-dev-key is true (local dev only).
   secret-key: ${MC_SECRET_KEY:}

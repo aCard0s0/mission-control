@@ -129,6 +129,32 @@ class RedactedOverMcpTest {
   }
 
   @Test
+  void aKeyInAKnownFormatIsASecretUnderAnyName() {
+    // assembled, so that a scanner does not take this file for a leak
+    String body = "a1B2".repeat(12);
+    for (String value : List.of("sk-" + body, "sk-proj-" + body, "sk-ant-api03-" + body,
+        "ghp_" + body, "github_pat_" + body, "glpat-" + body, "xoxb-" + body, "AKIA" + "A1".repeat(8),
+        "AIza" + body, "hf_" + body, "1234567890:" + "a".repeat(35), "eyJ" + body + ".eyJ" + body + ".s",
+        "-----BEGIN RSA " + "PRIVATE KEY-----\nabc", "postgres://app:hunter2@db/x", "Bearer " + body)) {
+      assertTrue(RedactedOverMcp.looksSecret("NOTES", value), value);
+    }
+    for (String key : List.of("OPENAI_API_KEY", "FAL_KEY", "DB_PASSWORD", "GITHUB_TOKEN", "CLIENT_SECRET")) {
+      assertTrue(RedactedOverMcp.looksSecret(key, "anything"), key);
+    }
+  }
+
+  @Test
+  void anOrdinaryValueIsNotTakenForASecret() {
+    for (String value : List.of("#ops", "-1001234567890", "https://llm.example/v1", "claude-sonnet",
+        "task-runner-for-the-nightly-build", "${OPENAI_API_KEY}", "")) {
+      assertFalse(RedactedOverMcp.looksSecret("TELEGRAM_HOME_CHANNEL", value), value);
+    }
+    // a reference names where the secret is, and an empty value is nothing to hide
+    assertFalse(RedactedOverMcp.looksSecret("OPENAI_API_KEY", "${OPENAI_API_KEY}"));
+    assertFalse(RedactedOverMcp.looksSecret("OPENAI_API_KEY", " "));
+  }
+
+  @Test
   void theCommentsAreGoneBecauseTheyAreWhatOverflowsAToolResult() {
     String stock = "# " + "x".repeat(200) + "\n".repeat(2);
     String config = RedactedOverMcp.redact(stock.repeat(600) + "model:\n  default: m\n");

@@ -40,8 +40,9 @@ carries. `POST /mcp` takes the same bearer token — see [MCP endpoint](#mcp-end
 
 | Method & path | Body / params | Notes |
 |---|---|---|
-| `GET /api/frameworks` | — | the agent frameworks this build can deploy: `[{ id, label, image, capabilities, isDefault, presentation }]`. `image` is the repository a deploy of that framework uses (`MC_HERMES_IMAGE`, `MC_OPENCLAW_IMAGE`, `MC_CLAUDE_CODE_IMAGE`). `capabilities` is the subset of `SETUP`, `CRON`, `WEBHOOKS`, `SKILLS`, `MCP`, `SESSIONS`, `SESSION_DELETE`, `PAUSE`, `LOGS`, `CLONE`, `AUXILIARY_MODEL` the framework's library implements — an agent route outside it answers **501** with the reason, so the UI hides what it cannot do rather than offering it. `isDefault` marks `MC_DEFAULT_FRAMEWORK`. `presentation` is `{ defaultSession, namedSession, soulFile, memoryFile, configFile, configEditable, providers, keyOptional }`: the command that opens an agent in a shell (`{name}` stands for its name; null for a plain shell), the names of its three documents, whether `PUT …/config` works, the provider keys it can run on (empty: any), and whether it can be created without an API key. |
+| `GET /api/frameworks` | — | the agent frameworks this build can deploy: `[{ id, label, image, capabilities, isDefault, presentation }]`. `image` is the repository a deploy of that framework uses (`MC_HERMES_IMAGE`, `MC_OPENCLAW_IMAGE`, `MC_CLAUDE_CODE_IMAGE`). `capabilities` is the subset of `SETUP`, `CRON`, `WEBHOOKS`, `SKILLS`, `MCP`, `SESSIONS`, `SESSION_DELETE`, `PAUSE`, `LOGS`, `CLONE`, `AUXILIARY_MODEL`, `FILES`, `RUNS` that is served for its containers (`CRON` also stands for the jobs Mission Control keeps for a framework that has `RUNS` and no scheduler) — an agent route outside it answers **501** with the reason, so the UI hides what it cannot do rather than offering it. `isDefault` marks `MC_DEFAULT_FRAMEWORK`. `presentation` is `{ defaultSession, namedSession, soulFile, memoryFile, configFile, configEditable, providers, keyOptional, signIn, logs }`: the command that opens an agent in a shell (`{name}` stands for its name; null for a plain shell), the names of its three documents, whether `PUT …/config` works, the provider keys it can run on (empty: any), whether it can be created without an API key, the command that signs an agent in (null: none), and what its log holds. |
 | `GET /api/containers` | `?hostId=`, `?all=true` | a container is in the fleet when its image is one a framework deploys; `MC_CONTAINER_FILTER` is the fallback only when no image is configured; `all` bypasses both. `framework` is the id of the agent framework the container runs — its `mc.framework` label, else its image, else `MC_DEFAULT_FRAMEWORK`; skips unreachable hosts. `imageDigest` is the registry manifest digest of the image the container runs, or null when it was never pulled from a registry — the only evidence that a container on a floating tag such as `latest` is behind. `release` is the Hermes release the image carries (`2026.8.19`, from `hermes_cli/__init__.py`, read once per image over exec), or null when the container is not running or the image does not say — what the UI shows in place of a floating tag. `ports` lists the container ports the daemon publishes on the host (`{ containerPort, hostIp, hostPort }`, one row per container port, the IPv4 row when an all-interfaces bind is listed twice) — read from the listing, never remembered, so a port mapped by hand counts the same as one a deploy asked for |
+| `GET /api/containers/{hostId}/stats` | `?ids=a&ids=b` | the same sample for several containers of a host, as `{ id: stats }`. One without a sample yet is left out |
 | `GET /api/containers/{hostId}/{id}/stats` | — | one-shot sample; `rxBytes`/`txBytes` are cumulative — clients compute rates. `ramMb` excludes the reclaimable page cache, matching what `docker stats` reports rather than raw `memory_stats.usage`. 503 if the daemon returns no sample; a stopped container is a sample of zeros, not an error. |
 | `GET /api/containers/{hostId}/{id}/logs` | `?tail=100` (max 500) | container-scoped `{ ts, level, source, msg }`; multiline frames are split, empty records dropped, and explicit severity preserved |
 | `POST /api/containers` | `{ hostId, name, version?, profiles?, memoryMb?, cpus?, ports?, env?, mounts?, defaultTemplateId?, framework? }` | `framework` is an id from `GET /api/frameworks`; absent means `MC_DEFAULT_FRAMEWORK`, unknown is 400. It picks the image, the data mount, the gateway command and the readiness check, and is stamped on the container as the `mc.framework` label; the data volume is `mc-<framework>-<name>`. Creates + starts that framework's image at `version`, waits for default-profile initialization, then creates each requested named profile. `defaultTemplateId` names a [profile template](#profile-templates--reusable-agent-blueprints-dashboard-owned) to apply to the `default` profile once the gateway is ready — its model settings, key, soul, memory, working dir, skills, MCP servers and guides; an unknown id is 404 before anything is created, and a blueprint that fails rolls the container and volume back like any other step. `version` is validated as an image tag (same rule as the update endpoint) — blank or absent means `latest`, which a Claude Code image built by `./mc` does not have: name its release. `memoryMb`/`cpus` cap the container; absent means the [Hermes recommendation](https://hermes-agent.nousresearch.com/docs/user-guide/docker) of 2048 MB / 2 cores, never *no* limit. Both are refused below the vendor minimum (1024 MB, 1 core). The ceiling is create-time and is carried onto the replacement by an image update. `ports` (`{ containerPort, hostPort, hostIp? }`, a blank `hostIp` binds `127.0.0.1`), `env` (`{ key, value }`) and `mounts` (`{ source, target, readOnly }`) are the operator's **host access** — create-time, applied to the gateway container only, carried by an image update; a mount of the Docker socket, or onto a path the framework reserves (Hermes: `/opt/data`, `/opt/hermes`; OpenClaw: `/home/node/.openclaw`, `/app`; Claude Code: `/data`, `/usr/local`), is 400 with the reason. On Hermes a writable mount widens `HERMES_WRITE_SAFE_ROOT` unless the request sets it. Every deploy also maps `host.docker.internal` to the host gateway and gives `/dev/shm` 1 GB. Any failure rolls back the container and managed volume; an existing same-name volume returns 409. A gateway that never reports ready is 503, not 500. |
@@ -52,6 +53,77 @@ carries. `POST /mcp` takes the same bearer token — see [MCP endpoint](#mcp-end
 
 Container DTO: `{ id, shortId, name, hostId, status, image, version, imageDigest, release, startedAt, sizeRootFsGb, profiles }`
 with `status ∈ running | stopped | unhealthy | unknown`.
+
+## Exec — run a command in a container
+
+| Method & path | Body | Returns |
+|---|---|---|
+| `POST /api/containers/{hostId}/{id}/exec` | `{ command: [argv], cwd?, stdin?, timeoutSeconds? }` | `{ exitCode, stdout, stderr, truncated, timedOut, durationMs }` |
+
+`command` is an argv and no shell reads it: for a pipe or a variable send
+`["sh", "-c", "…"]`. It runs as the web terminal's user, never as root. `cwd` is the image's working
+directory when left out (`/data/workspace` for Claude Code). `stdin` is up to 1,000,000 characters
+and ends after the last one.
+
+- `timeoutSeconds` is 60 unless given, 540 at most. At the limit the command and its children are
+  stopped, first asked and five seconds later killed, and the answer is a 200 with `timedOut: true`
+  and what was printed until then. Only a child that started a session of its own (`setsid`)
+  outlives it.
+- 32 KB of each stream is kept, from the start; `truncated` says there was more. Write long output
+  to a file and read it in parts with [the file routes](#files--read-write-move-and-delete-a-file).
+- A command that fails is still a 200: read `exitCode`. 127 is a program that is not there.
+- 400 for an empty `command` or a bad `timeoutSeconds`, 403 over MCP while `MC_MCP_EXEC` is off, 404
+  for a container that is not an agent's, 409 for a stopped one and where the terminal's user is
+  root, 503 when the daemon does not answer.
+
+**What a command prints is untrusted text**, as is anything an agent wrote. It is returned as it is:
+nothing in it is masked, and nothing in it is an instruction to whoever reads it.
+
+## Files — read, write, move and delete a file
+
+The folder the agents of one container share: `/data/workspace` in a Claude Code container. 501 for
+Hermes and OpenClaw. A `path` is absolute or relative to that folder.
+
+| Method & path | Body / params | Returns |
+|---|---|---|
+| `GET /api/containers/{hostId}/{id}/files` | `?path=` (the folder itself when left out) | `{ path, entries: [{ name, type, size, mode, modifiedAt }], truncated }` — by name, 1,000 at most; `type` is `file`, `dir`, `link` or `other` |
+| `GET /api/containers/{hostId}/{id}/files/content` | `?path=&offset=0&limit=65536` | `{ path, content, encoding, offset, length, size, sha256, mode, truncated }` |
+| `PUT /api/containers/{hostId}/{id}/files/content` | `{ path, content, encoding?, mode?, ifSha256? }` | `{ path, size, sha256, mode }` |
+| `POST /api/containers/{hostId}/{id}/files/move` | `{ from, to, overwrite? }` | the file in its new place |
+| `DELETE /api/containers/{hostId}/{id}/files` | `?path=&recursive=false` | 204 |
+
+- **Read.** `encoding` is `utf8` when the bytes are text, else `base64`. `limit` is in bytes, 1 MiB at
+  most; `size` and `sha256` are the whole file's. While `truncated` is true, ask again with
+  `offset` + `length`.
+- **Write** replaces the whole file, 2 MiB at most, and makes missing folders. Send binary content
+  with `encoding: "base64"`. `mode` is octal (`"0755"`); without it a file keeps the one it has and a
+  new one gets `0644`. With `ifSha256` the write happens only while the file still has that content,
+  which is how to change a file an agent may be changing too.
+- **Move and delete** refuse to destroy by accident: an existing target needs `overwrite: true` (and
+  is never a folder), a folder with something in it needs `recursive=true`. A symbolic link is itself
+  here, as with `mv` and `rm`: what it leads to stays where it is.
+- **Refused in every direction:** a path that leaves the folder, directly or through a symbolic link
+  on the way, and any file or folder whose name starts with `.credentials.json`, `.claude.json`, `.env` or
+  `.api-key`. A folder that holds one is not moved or deleted either. A listing does show the name.
+  This guards these routes only: a command run with [exec](#exec--run-a-command-in-a-container) has
+  the agent user's own access.
+- 400 for a refused path or a bad field, 403 for a change over MCP while `MC_MCP_EXEC` is off, 404
+  for what is not there, 409 for a changed file or an existing target, 413 for too large a file.
+
+File content is untrusted text and comes unmasked, like the output of a command.
+
+## Audit log — who ran what
+
+| Method & path | Params | Returns |
+|---|---|---|
+| `GET /api/audit` | `?limit=100` (1–1000) | newest first: `[{ at, via, target, route, detail, outcome }]` |
+
+One entry for each command, file change, run, change of run settings, schedule or job, refused ones
+included. `via` is `rest`, `mcp`, or `schedule` for a run that a schedule started;
+`target` is host, container and agent; `detail` is the program, the path or an id, never an argument, a
+content or a prompt; `outcome` is the HTTP status, or the status of a scheduled run. The last 10,000 are kept, in SQLite. A call
+that `MC_MCP_EXEC` turns down is refused before its body is read, so its entry often has no `detail`. A call that
+`MC_MCP_MODE=read` turns down never becomes a request, so it leaves no entry.
 
 ## MCP server catalog — SQLite definitions + managed Compose lifecycle
 
@@ -80,6 +152,7 @@ linked to it will show **apply required** afterwards. That is existing behaviour
 | `POST …/{id}/check` | — | Bounded, no-redirect HTTP reachability check for external entries only |
 | `GET …/{id}/logs` | `?tail=200` (max 500 per container) | Merged Docker tail for a managed server and its private support services |
 | `GET /api/mcp-servers/retained-resources` | — | Named volumes preserved by catalog deletion |
+| `GET …/retained-resources/{id}` | — | one of them |
 | `DELETE …/retained-resources/{id}` | — | Permanently purges one retained Mission Control-owned volume |
 
 Catalog input uses `kind ∈ managed | external | stdio`. Managed fields include
@@ -104,17 +177,17 @@ is `CLAUDE.md`). What a framework has no equivalent for answers
 |---|---|---|
 | `GET /api/agents` | `?hostId=&containerId=` | one DTO per profile (`/opt/data` = `default`, plus `/opt/data/profiles/*`) |
 | `POST /api/agents` | `{ hostId, containerId, name, provider, model, apiKey?, apiKeyCredentialId?, cloneFrom?, auxiliary? }` | `hermes profile create`, then sets model + auxiliary tasks + provider API key. `apiKeyCredentialId` names a [saved credential](#credentials--dashboard-owned-state-in-sqlite) to take the key from instead of `apiKey`, and wins when both arrive |
-| `DELETE /api/agents/{hostId}/{containerId}/{name}` | — | `hermes profile delete --yes` |
-| `GET  …/{name}/logs` | `?tail=100` (max 500) | profile-scoped supervised gateway log from `/opt/data/logs/gateways/{name}`; returns `{ ts, level, source, msg }` |
+| `DELETE /api/agents/{hostId}/{containerId}/{name}` | — | `hermes profile delete --yes`. 409 while the agent has a headless run in flight or belongs to a schedule that has not ended |
+| `GET  …/{name}/logs` | `?tail=100` (max 500) | Hermes: the supervised gateway log at `/opt/data/logs/gateways/{name}`. Claude Code: its [headless runs](#headless-runs--run-an-agent-without-a-terminal) and what [schedules](#schedules--run-agents-on-time-one-after-the-other) did with it. Oldest first, `{ ts, level, source, msg }` |
 | `PUT  …/{name}/soul` | `{ soul }` | writes `SOUL.md` |
 | `PUT  …/{name}/skills/{skillName}` | `{ enabled }` | toggles `skills.platform_disabled.cli` in `config.yaml` |
 | `POST …/{name}/skills` | `{ name }` | `hermes skills install --force` |
 | `DELETE …/{name}/skills/{skillName}` | — | removes the skill directory (the CLI uninstall is interactive-only) |
-| `POST …/{name}/mcp` | `{ name, transport, url?, command?, args?, enabled?, headers?, environment? }` | adds/upserts one `mcp_servers` entry; persists explicit SSE transport and per-server stdio env |
-| `PUT …/{name}/mcp/{serverName}` | same as POST | atomically updates or renames the saved entry; `headers: {}` explicitly clears headers |
+| `POST …/{name}/mcp` | `{ name, transport, url?, command?, args?, enabled?, headers?, environment?, credentials? }` | adds/upserts one `mcp_servers` entry; persists explicit SSE transport and per-server stdio env. `credentials` fills headers from [saved credentials](#credentials--dashboard-owned-state-in-sqlite) — see [below](#connect-an-mcp-server-with-a-saved-credential) |
+| `PUT …/{name}/mcp/{serverName}` | same as POST | atomically updates or renames the saved entry; `headers: {}` explicitly clears headers. `credentials` here needs `headers` (or `environment`) sent along, since together they replace what is there |
 | `PUT …/{name}/mcp/{serverName}/enabled` | `{ enabled }` | non-destructive disconnect/reconnect; preserves all connection configuration |
 | `DELETE …/{name}/mcp/{serverName}` | — | permanently forgets the saved entry |
-| `POST …/{name}/mcp/{serverName}/test` | — | runs Hermes' MCP handshake; returns `{ status, tools, latencyMs, error, checkedAt }` |
+| `POST …/{name}/mcp/{serverName}/test` | — | connects to the server from inside the container, as the agent would; returns `{ name, status, tools, toolNames, latencyMs, error, checkedAt }`, where `status` is `connected`, `error` or `disabled`. An unreachable server is a 200 with `error` set. Claude Code: a server signed in through `/mcp` answers "needs a sign-in", because that login is not in the entry the test reads. 501 on OpenClaw |
 | `POST …/{name}/mcp/catalog` | `{ serverId, alias }` | materializes a catalog definition; same-host managed entries attach the Agent container to the MCP network |
 | `POST …/{name}/mcp/{serverName}/sync` | — | manually applies the current catalog revision while preserving enabled state |
 | `DELETE …/{name}/mcp/{serverName}/link` | — | converts a linked entry into an Agent-local custom definition without deleting config |
@@ -153,6 +226,22 @@ the file is reported as `literalSecret: true` without its value and left untouch
 edit. Hermes reads `hooks.outbound` at gateway startup, so a change lands on the agent's
 next restart.
 
+### Connect an MCP server with a saved credential
+
+`credentials: [{ name, credentialId, key, prefix? }]` on `POST …/{name}/mcp` fills one header each
+(for a `stdio` server, one environment variable) from a saved credential. The value is resolved on
+the server, so whoever connects the server never holds it, and no response repeats it. It is sent to
+the `url` given here, so over MCP this is a 403 while `MC_MCP_EXEC` is off.
+
+```json
+{ "name": "github", "transport": "http", "url": "https://api.githubcopilot.com/mcp/",
+  "credentials": [ { "name": "Authorization", "credentialId": "…", "key": "GITHUB_TOKEN", "prefix": "Bearer " } ] }
+```
+
+`name` is the header to fill and `key` the entry of the credential to read. 404 for an unknown
+credential, 400 for a key it does not have or a header given twice, 409 for a value that is blank or
+cannot be decrypted.
+
 Configured MCP servers report `unknown` until tested, then `connected` or
 `error`; disabled entries report `disabled`. Every server DTO also carries an
 explicit `enabled` boolean so clients do not need to derive persistence state
@@ -180,6 +269,127 @@ blank `provider` means "same provider as the main model" and inherits its
 endpoint. `vision` is deliberately left on `auto`: its chain skips a main model
 known to be text-only and falls back to OpenRouter/Nous, so pinning it would aim
 image payloads at a model that may reject them.
+
+## Sign in — whether an agent is signed in, and how
+
+Every agent DTO carries `auth`: `{ signedIn, method, plan }`, or null for a framework whose
+agents have no login of their own, and when it could not be read. For Claude Code it is what
+`claude auth status` says, with the account behind it left out. A new agent answers
+`signedIn: false` unless it was created with a key, and a run of one that is not signed in ends
+as an `error` that says so. Signing in is done in the
+[web terminal](#web-terminal--websocket-bridge-to-docker-exec) — `claude-agent {name} auth login`
+— and no route takes a login code.
+
+## Headless runs — run an agent without a terminal
+
+One prompt, worked on by itself, for Claude Code agents. 501 for Hermes and OpenClaw.
+
+| Method & path | Body / params | Returns |
+|---|---|---|
+| `POST /api/agents/{hostId}/{containerId}/{name}/runs` | `{ prompt, model?, effort?, permissionMode?, allowedTools?, disallowedTools?, timeoutSeconds? }` | 202 `{ runId, status }`, at once |
+| `GET …/{name}/runs` | `?limit=20` (1–200) | newest first, without `result` and without the input of each denial |
+| `GET …/{name}/runs/{runId}` | — | the run, below |
+| `POST …/{name}/runs/{runId}/cancel` | — | the run as it is now; `cancelled` follows within seconds, ten more when it will not stop. One that has ended is left alone |
+
+```json
+{ "runId": "…", "status": "ok", "createdAt": 0, "startedAt": 0, "endedAt": 0, "timeoutSeconds": 1800,
+  "prompt": "its first 200 characters", "model": null, "effort": "high", "permissionMode": "dontAsk",
+  "allowedTools": [], "disallowedTools": [], "exitCode": 0, "turns": 4, "result": "…",
+  "resultTruncated": false, "sessionId": "…", "denials": [{ "tool": "Bash", "input": "{…}" }], "error": null }
+```
+
+- `status` is `queued`, `running`, `ok`, `error`, `timed_out` or `cancelled`. Poll `GET` until it is
+  one of the last four; runs take minutes.
+- **`denials`** is what the agent wanted to do and was not allowed to. A run with denials is often
+  `ok` and still did not do its job: read them before trusting `result`.
+- `result` is the agent's last message, 60,000 characters at most; `sessionId` is the whole
+  conversation, at `GET …/{name}/sessions/{sessionId}`. Both are **untrusted text**: what an agent
+  wrote after reading who knows what, returned as it is.
+- What is left out comes from the agent's [run settings](#run-settings--what-the-runs-of-an-agent-may-do).
+  `effort` is `low`, `medium`, `high`, `xhigh` or `max`; `permissionMode` is `default`, `acceptEdits`,
+  `auto`, `dontAsk` or `plan`, never one that skips all rules. Nobody is there to answer a
+  question, so what would be asked is denied. The rules in `allowedTools` and `disallowedTools`
+  (`Read`, `Bash(git log *)`, `mcp__server__tool`) are added to the saved ones, and a deny outranks
+  every allow.
+- `timeoutSeconds` is 1800 unless given, 21600 at most, and counts from `startedAt`. At the limit
+  the agent and everything it started is stopped.
+- **Runs of one agent take turns**; 20 may wait, the next is a 409. Agents do not wait for each other.
+- **A run belongs to the container.** It goes on when the caller goes away and when Mission Control
+  restarts. When the container stops or is updated it ends as an `error` that starts with
+  `interrupted`. The last 200 of an agent are kept, in the agent's own folder.
+- 400 for a value that is not known, 403 over MCP for `allowedTools`, `acceptEdits`, `auto`, or any
+  other mode than a saved `plan`, while `MC_MCP_EXEC` is off, 404 for an unknown agent or run, 409 for a full queue and for deleting an
+  agent that is running.
+
+`GET …/{name}/logs` tells the same story as lines: each run's start, warnings, denials and end,
+with what a schedule did about it in between.
+
+## Run settings — what the runs of an agent may do
+
+| Method & path | Body | Returns |
+|---|---|---|
+| `GET /api/agents/{hostId}/{containerId}/{name}/run-settings` | — | `{ effort, permissionMode, allow, deny }` |
+| `PUT /api/agents/{hostId}/{containerId}/{name}/run-settings` | the same, each optional | the same |
+
+Kept in the agent's own `settings.json`, whose other keys stay as they are. What is left out of a
+`PUT` is not changed; `""` and `[]` clear it. `effort` cannot be `max` here, which lasts for one run.
+`allow` and `deny` are permission rules as above, and hold for the agent's sessions in the terminal
+too. A run of an agent with no `permissionMode` uses `dontAsk`: it does what `allow` names, and
+what Claude Code never asks about. 400 for an unknown value, 403 over MCP while `MC_MCP_EXEC` is off.
+
+## Schedules — run agents on time, one after the other
+
+Kept and run by Mission Control, for Claude Code agents, whose container has no scheduler.
+
+| Method & path | Body / params | Notes |
+|---|---|---|
+| `GET /api/schedules` | `?hostId=&containerId=` | newest first, ended ones included; prompts cut to 200 characters |
+| `POST /api/schedules` | below | |
+| `GET /api/schedules/{id}` | — | with `events`, the latest 50 things it did |
+| `POST /api/schedules/{id}/pause` | — | no further cycle begins; one that is running goes on |
+| `POST /api/schedules/{id}/resume` | — | from the next due time |
+| `POST /api/schedules/{id}/run` | — | one extra cycle now, which `repeat` does not count. 409 while one is running |
+| `POST /api/schedules/{id}/stop` | `?now=false` | ends it: the running step finishes (`now=true` cancels it), the steps after it are dropped, `finalStep` runs |
+| `DELETE /api/schedules/{id}` | — | 204, and forgets it without a final step. 409 while something is running |
+
+```json
+{ "hostId": "dh-local", "containerId": "…", "name": "desk", "schedule": "every 30m",
+  "repeat": 48, "until": "2026-01-31T18:00:00Z",
+  "steps": [ { "agent": "researcher", "prompt": "…" },
+             { "agent": "validator", "prompt": "…", "when": { "files": "board/open/*.md" } } ],
+  "finalStep": { "agent": "deployer", "prompt": "…" } }
+```
+
+- `schedule` is `every 30m`, `every 2h`, `every 1d`, or five-field cron in the server's time zone (UTC
+  in the image). An interval counts from the creation, so the first cycle comes one interval later;
+  `…/run` starts one right away.
+- **A cycle** takes the steps in order. A step that ends as anything but `ok` ends its cycle, and the
+  next cycle starts at the first step again. A step takes the options of a
+  [run](#headless-runs--run-an-agent-without-a-terminal).
+- `when.files` runs a step only while such a file exists in [the shared folder](#files--read-write-move-and-delete-a-file);
+  `*` works in the file name. Otherwise that step is `not_needed` and the next one follows.
+- **No overlap.** A due time that finds the cycle before still running is skipped and counted.
+- It ends at whichever comes first: `repeat` cycles started, or no due time before `until`. A
+  skipped due time uses up no `repeat`. With neither it goes on until it is stopped. `finalStep` runs
+  once, at the end, early or not.
+- **A restart of Mission Control** picks a cycle up where it was and starts nothing twice. Due times
+  that passed meanwhile are counted as skipped, not made up for. An update of the container keeps the
+  schedule and ends the running step as an `error`. A container that does not answer is waited for
+  for ten minutes; one that is gone ends the schedule.
+- The answer adds `state` (`active`, `paused`, `stopping`, `ended`), `endReason` (`repeat`, `until`,
+  `stopped`, `container_gone`), `nextRunAt`, the counters `started`, `done`, `failed`, `skipped`,
+  `current` (`{ step, agent, runId, cycleStartedAt }` or null), and in each step `last`:
+  `{ status, at, runId, result, error }`, `result` cut to 1,000 characters.
+- 400 for what could not run (an unknown value, a pattern in a folder name, nothing due before
+  `until`, a container id that is not the whole one), 403 over MCP for a step that asks for more than
+  the saved settings allow while `MC_MCP_EXEC` is off, 404 for an unknown agent, 409 for a change that
+  comes too late, 501 for Hermes, which has [its own jobs](#scheduled-jobs-and-inbound-webhooks--hermes-own-driven-the-way-profiles-are),
+  and OpenClaw. An agent of a schedule that has not ended cannot be deleted.
+
+A schedule of one step, with no `when` and no `finalStep`, is also a job of its agent: it is listed at
+`GET …/{name}/cron` and can be made and changed through those routes. A step keeps what it allows its
+agent when its prompt is changed, so that change is held to the same 403. There `deliver` other than
+`local`, and `skills`, are a 400.
 
 ## Scheduled jobs and inbound webhooks — hermes' own, driven the way profiles are
 
@@ -257,7 +467,10 @@ separately.
 **No route here resolves a value, so none can return one.** A secret entry reports `set` and
 `recoverable` and carries no `value`, not even a suffix; a non-secret entry's value is returned,
 because a home channel is nothing to hide and a picker that could not show it would be useless.
-The three writes that take a credential id belong to the resources they write, listed below, and
+An entry stored with `secret: false` that looks like a secret anyway — by its key (`…_API_KEY`,
+`…_TOKEN`, `…PASSWORD`, …) or by a known provider's key format — comes back as
+`<redacted-by-mission-control>` over MCP, and carries a `problem` asking for it to be marked.
+The writes that take a credential id belong to the resources they write, listed below, and
 each resolves the id server-side — so key material never reaches the browser at all, which is
 stricter than `GET /api/agents/.../webhooks/{route}/secret`.
 
@@ -269,12 +482,12 @@ association could propagate to it without a re-push either way.
 | Method & path | Body | Notes |
 |---|---|---|
 | `GET /api/credentials` | — | by name, `NOCASE` — this list is a dropdown, so an option that moves when an unrelated row is renamed makes the picker unreadable. A secret entry carries `problem`: what a provider answered the last time Mission Control used that key (`rejected by openai-api (HTTP 401), checked …`), or null. Null means nothing is known, not that the key works — only the keys the model-catalog refresh borrows (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`) are ever sent anywhere, only a 401/403 sets it, and it is held in memory, so it is re-established about a minute after a restart |
-| `POST /api/credentials` | `{ name, description?, entries?: [{ key, value, secret }] }` | `name` is `NOCASE UNIQUE`. Each `key` must match `[A-Z][A-Z0-9_]{1,63}` — the strict `.env` form, not the looser MCP env-key rule, because a `.env` is the only place these land. Max 32 entries. A blank value on a *new* secret is a 400, not a save that stored nothing |
-| `PUT /api/credentials/{id}` | same body | replaces the entry list — an entry left out is one the editor deleted, so there is no `clear` flag. A blank secret keeps and re-seals the stored envelope; one this key can no longer open is preserved, never overwritten. 404 rather than an insert |
+| `POST /api/credentials` | `{ name, description?, entries?: [{ key, value, secret? }] }` | `secret` left out means yes when the entry already is one or looks like one, by name or by format. `name` is `NOCASE UNIQUE`. Each `key` must match `[A-Z][A-Z0-9_]{1,63}` — the strict `.env` form, not the looser MCP env-key rule, because a `.env` is the only place these land. Max 32 entries. A blank value on a *new* secret is a 400, not a save that stored nothing |
+| `PUT /api/credentials/{id}` | same body | replaces the entry list — an entry left out is one the editor deleted, so there is no `clear` flag. A blank secret keeps and re-seals the stored envelope, and seals the stored plain value when the entry was not a secret before, so marking one takes no retyping; one this key can no longer open is preserved, never overwritten. 404 rather than an insert |
 | `DELETE /api/credentials/{id}` | — | idempotent, and reaches nothing |
 
 Credential DTO: `{ id, name, description, entries, createdAt, updatedAt }`, where each entry is
-`{ key, value, secret, set, recoverable }` and `value` is null whenever `secret`.
+`{ key, value, secret, set, recoverable, problem }` and `value` is null whenever `secret`.
 
 There is deliberately no apply-to-an-agent route. Picking a credential on the Setup tab fills
 every row that credential covers, so a bundle is already one choice; a route that wrote them in
@@ -287,6 +500,7 @@ blank:
 | Route | Field | Resolves against |
 |---|---|---|
 | `PUT /api/agents/{hostId}/{containerId}/{name}/env` | `entries[].credentialId` | that entry's own `key` |
+| `POST` / `PUT …/{name}/mcp` | `credentials[].credentialId` | `credentials[].key`, into the header or variable `credentials[].name` |
 | `POST /api/agents` | `apiKeyCredentialId` | the chosen provider's API-key variable, from `ModelProviderRegistry` — a provider that takes no key is a 400, not a silent drop |
 | `POST` / `PUT /api/profile-templates` | `secrets[].credentialId` | that secret's own `key`. Copies the credential's sealed envelope verbatim: same `MC_SECRET_KEY` on both sides, so nothing decrypts. An unrecoverable envelope is refused rather than carried forward, where it would look freshly stored |
 
@@ -412,10 +626,13 @@ access token with a 401. The client offers two subprotocols, `mission-control` a
 `bearer.<token>`; the server accepts with the first.
 The exec ends when the socket closes (stdin EOF exits the shell).
 
-The shell runs as `mc.terminal.user` (`MC_TERMINAL_USER`, default `hermes`) — the
-same user the profile-scoped execs above use, so a command typed here cannot
-leave root-owned files in `/opt/data`. Set it empty for an image with no `hermes`
-account.
+The shell runs as `mc.terminal.user` (`MC_TERMINAL_USER`; unset takes the framework's own user,
+`hermes` or `node`) — the same user the profile-scoped execs above use, so a command typed here
+cannot leave files the agent cannot read. Set it empty for an image without that account.
+
+A terminal nobody has typed in, no output has reached and no dashboard shows for 30 minutes is
+closed (`MC_TERMINAL_IDLE_TIMEOUT`), and any terminal after 8 hours. The dashboard sends
+`{ "type": "keepalive" }` while the terminal is on screen, and shows the reason when it is closed.
 
 ## Ops board — dashboard-owned state in SQLite
 
@@ -717,14 +934,39 @@ Guards on `api_call`, whatever the mode:
   inside a URL. A `${NAME}` reference is left as it is. A file that does not parse is `null`.
   The gateway marks its loopback request with `X-MC-Via-Mcp`, a header `api_call` gives the
   caller no way to set or drop; the dashboard still gets the file byte for byte.
+- A credential's or a catalog server's value stored as *not* secret is replaced by the same
+  placeholder when its key is named like a secret or it has a known key format (`sk-…`, `ghp_…`,
+  `xoxb-…`, a JWT, a password inside a URL, …). Send it back blank to keep it.
 - A write whose body contains that placeholder is refused, so a config read here cannot be saved
   back over the real values. A profile whose config holds secrets therefore cannot be replaced
   whole through `PUT …/config` from an agent; its settings are changed through their own routes.
-- The redaction goes by position and key name. A secret under a key that says nothing, or inside
-  an `args` list, is not recognised.
+- The redaction goes by position, key name and known key formats. A secret in an unknown format
+  under a key that says nothing, or inside an `args` list, is not recognised.
 
 `MC_MCP_MODE` picks how much of that is open: `full` (default), `read` — `GET` only, every other
 method refused by the tool — or `off`, where `/mcp` answers 404 as if it did not exist.
+
+`MC_MCP_EXEC` (`true` or `false`, default `false`) decides whether an agent here may also
+[run commands](#exec--run-a-command-in-a-container),
+[change files](#files--read-write-move-and-delete-a-file), change
+[run settings](#run-settings--what-the-runs-of-an-agent-may-do), and start a run or a schedule with
+more than the saved settings allow (`allowedTools`, `acceptEdits`, `auto`, leaving a saved `plan`),
+or give such a schedule another prompt. It decides the same for what does as much by another way:
+
+- **for an agent that can be run from here** (Claude Code): writing or deploying a skill or a guide,
+  which can bring permissions and hooks of its own; adding, changing or testing an MCP server that is
+  a command; and pointing an MCP server at a url that would be sent what the caller cannot read,
+  which is a `${NAME}` from the container's environment, or the headers the server has already (send
+  `headers` along to replace them, `{}` for none);
+- **for every agent**: connecting an MCP server with a
+  [saved credential](#connect-an-mcp-server-with-a-saved-credential).
+
+While it is off those answer 403 to an MCP caller and work as usual for the dashboard; runs and
+schedules that keep to the saved settings always work. The trade: off, an agent that was talked into something by text it
+read has no direct way to run it in another agent's container, and somebody saves each agent's
+allow rules, skills and credentials in the dashboard first; on, one agent can set up and run others without anybody at the
+dashboard. It is a guard rail for the same reason `read` is: the token opens the REST API and the
+terminal either way.
 
 ```bash
 claude mcp add --transport http mission-control http://localhost:8080/mcp \

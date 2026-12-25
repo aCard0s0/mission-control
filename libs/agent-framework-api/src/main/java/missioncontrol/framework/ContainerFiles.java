@@ -51,6 +51,13 @@ public class ContainerFiles {
     return exec.runAsUser(host, containerId, user, command, operation, true, true, timeout);
   }
 
+  /** As above, with {@code stdin} fed to a command that reads exactly that many bytes: where a
+   *  credential belongs, since an argv is also in the daemon's {@code exec_create} event. */
+  public ExecResult runSensitive(DockerHostRef host, String containerId, List<String> command,
+      byte[] stdin, String operation) {
+    return exec.runAsUser(host, containerId, user, command, operation, true, true, timeout, stdin);
+  }
+
   /** Several files in one exec; an absent file answers empty. */
   public Map<String, String> readFiles(DockerHostRef host, String containerId, List<String> paths) {
     return framed(host, containerId, paths,

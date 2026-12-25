@@ -21,6 +21,8 @@ import { McpCatalogStore } from '../core/store/mcp-catalog-store';
 import { McpGroupStore } from '../core/store/mcp-group-store';
 import { PromptGroupStore } from '../core/store/prompt-group-store';
 import { PromptStore } from '../core/store/prompt-store';
+import { RunStore } from '../core/store/run-store';
+import { ScheduleStore } from '../core/store/schedule-store';
 import { SkillGroupStore } from '../core/store/skill-group-store';
 import { SkillGuideStore } from '../core/store/skill-guide-store';
 import { SkillStore } from '../core/store/skill-store';
@@ -75,7 +77,7 @@ export const apiProfile = (name: string, patch: Partial<ApiAgentProfile> = {}): 
   id: `a-${name}`, containerId: 'c-1', name, role: 'Ops', state: 'idle',
   provider: 'anthropic', model: 'claude-fable-5', apiKeyMasked: '…9f2c', cwd: '/opt/data',
   soul: '# SOUL', memoryMd: '# MEMORY', configYaml: 'provider: anthropic',
-  skills: [], mcp: [], integrations: [], lastActive: 20,
+  skills: [], mcp: [], integrations: [], lastActive: 20, auth: null,
   gateway: {
     state: 'running', desiredState: 'running', activeAgents: 0, agentVersion: '0.20.5',
     sessionStore: 'ok', paused: false, pauseReason: null,
@@ -148,6 +150,8 @@ export const storeSlices = () => {
     get setup() { return TestBed.inject(AgentSetupStore); },
     get templates() { return TestBed.inject(TemplateStore); },
     get jobs() { return TestBed.inject(JobStore); },
+    get runs() { return TestBed.inject(RunStore); },
+    get schedules() { return TestBed.inject(ScheduleStore); },
     get board() { return TestBed.inject(BoardStore); },
     get webhooks() { return TestBed.inject(WebhookStore); },
     get terminal() { return TestBed.inject(TerminalRequestStore); },
@@ -212,6 +216,8 @@ const SLICE_TOKENS = {
   providers: ProviderStore,
   endpoints: InferenceEndpointStore,
   removal: AgentRemoval,
+  runs: RunStore,
+  schedules: ScheduleStore,
   setup: AgentSetupStore,
   skills: AgentSkillStore,
   skillLibrary: SkillStore,

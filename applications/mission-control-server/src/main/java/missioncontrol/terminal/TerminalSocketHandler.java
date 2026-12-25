@@ -47,7 +47,8 @@ import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorato
  * Bridges a browser xterm.js session to `docker exec` in a Hermes container.
  *
  * <p>Protocol: binary frames carry raw terminal bytes both ways; text frames
- * carry JSON control messages from the client ({"type":"resize","cols":..,"rows":..}).
+ * carry JSON control messages from the client ({"type":"resize","cols":..,"rows":..}, and
+ * {"type":"keepalive"}, which says only that somebody still has the terminal on screen).
  *
  * <p>Each session is a live docker-exec stream that holds two JVM-side daemon
  * threads (a frame reader and a stdin writer). If a session is abandoned — a
@@ -84,7 +85,7 @@ public class TerminalSocketHandler extends AbstractWebSocketHandler {
     final WebSocketSession raw;      // undecorated session — id + remote address
     final String clientKey;          // remote address, for the per-client cap
     final long createdAtMs;
-    volatile long lastActivityMs;    // bumped on any inbound frame (keystroke/resize)
+    volatile long lastActivityMs;    // bumped by a frame either way: typing, a keepalive, output
     volatile long lastPongMs;        // bumped on pong — the half-open-TCP detector
     final AtomicBoolean torndown = new AtomicBoolean(false);
 
@@ -129,6 +130,11 @@ public class TerminalSocketHandler extends AbstractWebSocketHandler {
     this.hosts = hosts;
     this.props = props;
     this.slots = new TerminalSessionLimiter(props.maxSessions(), props.maxSessionsPerClient());
+  }
+
+  /** Package-private so a test can move the clock instead of waiting for a real timeout. */
+  long now() {
+    return System.currentTimeMillis();
   }
 
   @PostConstruct
@@ -196,8 +202,7 @@ public class TerminalSocketHandler extends AbstractWebSocketHandler {
       // the same user every profile-scoped exec runs as — the framework's, unless
       // mc.terminal.user overrides it: a root shell writing into the data volume leaves
       // files the agent cannot read
-      String user = props.user() != null
-          ? props.user() : frameworks.of(new DockerHostRef(hostId, url), containerId).runtime().execUser();
+      String user = props.userFor(frameworks.of(new DockerHostRef(hostId, url), containerId));
       if (user != null && !user.isBlank()) create.withUser(user);
       ExecCreateCmdResponse exec = create.exec();
 
@@ -205,13 +210,16 @@ public class TerminalSocketHandler extends AbstractWebSocketHandler {
       PipedInputStream stdinSource = new PipedInputStream(stdin, 16 * 1024);
       // docker frames arrive on a transport thread; the decorator serializes sends
       WebSocketSession sender = new ConcurrentWebSocketSessionDecorator(session, 10_000, 512 * 1024);
-      long now = System.currentTimeMillis();
+      long now = now();
 
       ResultCallback.Adapter<Frame> output = new ResultCallback.Adapter<>() {
         @Override
         public void onNext(Frame frame) {
           byte[] payload = frame.getPayload();
           if (payload == null) return;
+          // a build or an agent that is still printing is in use, whoever is not typing at it
+          Shell live = shells.get(session.getId());
+          if (live != null) live.lastActivityMs = now();
           try {
             sender.sendMessage(new BinaryMessage(payload));
           } catch (IOException e) {
@@ -229,8 +237,12 @@ public class TerminalSocketHandler extends AbstractWebSocketHandler {
 
         @Override
         public void onError(Throwable t) {
+          // closing the stream is how teardown ends it, and docker-java reports that as an error
+          // too: with the shell already gone from the map there is nothing wrong and nothing to do
+          Shell broken = shells.remove(session.getId());
+          if (broken == null) return;
           log.warn("terminal stream error for {}: {}", shortId(containerId), brief(t.getMessage(), Integer.MAX_VALUE, "no detail"));
-          teardown(shells.remove(session.getId()),
+          teardown(broken,
               CloseStatus.SERVER_ERROR.withReason("stream error"), "stream-error");
         }
       };
@@ -262,7 +274,7 @@ public class TerminalSocketHandler extends AbstractWebSocketHandler {
   protected void handleBinaryMessage(WebSocketSession session, BinaryMessage message) throws Exception {
     Shell shell = shells.get(session.getId());
     if (shell == null) return;
-    shell.lastActivityMs = System.currentTimeMillis();
+    shell.lastActivityMs = now();
     byte[] bytes = new byte[message.getPayload().remaining()];
     message.getPayload().get(bytes);
     shell.stdin.write(bytes);
@@ -273,7 +285,7 @@ public class TerminalSocketHandler extends AbstractWebSocketHandler {
   protected void handleTextMessage(WebSocketSession session, TextMessage message) {
     Shell shell = shells.get(session.getId());
     if (shell == null) return;
-    shell.lastActivityMs = System.currentTimeMillis();
+    shell.lastActivityMs = now();
     try {
       JsonNode node = mapper.readTree(message.getPayload());
       if ("resize".equals(node.path("type").asText())) {
@@ -291,7 +303,7 @@ public class TerminalSocketHandler extends AbstractWebSocketHandler {
   @Override
   protected void handlePongMessage(WebSocketSession session, PongMessage message) {
     Shell shell = shells.get(session.getId());
-    if (shell != null) shell.lastPongMs = System.currentTimeMillis();
+    if (shell != null) shell.lastPongMs = now();
   }
 
   @Override
@@ -305,7 +317,7 @@ public class TerminalSocketHandler extends AbstractWebSocketHandler {
    * the leak it exists to prevent is invisible until it has.
    */
   void sweep() {
-    long now = System.currentTimeMillis();
+    long now = now();
     for (Shell shell : shells.values()) {   // ConcurrentHashMap iterator is weakly consistent — safe
       try {
         String reason = reapReason(now, shell.createdAtMs, shell.lastActivityMs, shell.lastPongMs, props);
@@ -339,6 +351,8 @@ public class TerminalSocketHandler extends AbstractWebSocketHandler {
   }
 
   private void reap(Shell shell, String reason) {
+    // the operator sees a terminal close by itself; this line is where the why can be looked up
+    log.info("closing terminal for {}: {}", shortId(shell.containerId), reason);
     teardown(shells.remove(shell.raw.getId()),
         CloseStatus.GOING_AWAY.withReason("terminal " + reason), reason);
   }

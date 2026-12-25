@@ -39,7 +39,7 @@ a container, so a stored association could not propagate to it without a re-push
 it pointed. Rotation across agents therefore needs a *push*, not a link.
 
 **Two resolvers, and no apply route.** Each resolver is about to hand its answer to something
-that must not receive a blank (`credentials/CredentialService.java:28`). An
+that must not receive a blank (`credentials/CredentialService.java:29`). An
 apply-a-whole-credential-to-an-agent route was built and then cut: the Setup tab's picker
 already fills every row a credential covers, so the route saved one button press, duplicated the
 resolution, and nothing in the UI reached it.
@@ -59,7 +59,7 @@ resolution, and nothing in the UI reached it.
   still-sealed ciphertext for a store that holds envelopes.
 
 Citations: `applications/mission-control-server/src/main/resources/schema.sql:311`,
-`credentials/CredentialService.java:28`, `credentials/CredentialController.java:29`,
+`credentials/CredentialService.java:29`, `credentials/CredentialController.java:29`,
 `agents/api/EnvEntry.java:40`
 
 ## Connected to
@@ -81,7 +81,7 @@ Citations: `applications/mission-control-server/src/main/resources/schema.sql:31
   `SecretsAtRest` and the reason that class exists is that two callers drifted. The three
   request fields above, each with its own resolution point:
   `agents/web/AgentSetupController.java:80` (`.env` writes),
-  `agents/web/AgentsController.java:95` (create-agent, resolved against
+  `agents/web/AgentsController.java:101` (create-agent, resolved against
   `ModelProviderRegistry.envVar`), and `agents/templates/ProfileTemplateService.java:247`
   (blueprint, ciphertext to ciphertext).
 - **Hits:** the [API contract](api-contract.md) — four routes, so `api-contract.txt`,

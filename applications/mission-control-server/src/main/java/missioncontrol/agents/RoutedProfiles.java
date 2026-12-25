@@ -7,6 +7,7 @@ import missioncontrol.agents.api.McpTestResult;
 import missioncontrol.agents.api.SessionPageDto;
 import missioncontrol.agents.api.SkillContentDto;
 import missioncontrol.agents.api.SkillFilesDto;
+import missioncontrol.audit.McpExecSwitch;
 import missioncontrol.docker.ContainerIdListener;
 import missioncontrol.docker.ContainerWork;
 import missioncontrol.docker.Frameworks;
@@ -40,14 +41,48 @@ public class RoutedProfiles implements AgentProfiles, ContainerWork, ContainerId
 
   private final Frameworks frameworks;
   private final CatalogLinkOverlay overlay;
+  private final McpExecSwitch exec;
 
-  RoutedProfiles(Frameworks frameworks, CatalogLinkOverlay overlay) {
+  RoutedProfiles(Frameworks frameworks, CatalogLinkOverlay overlay, McpExecSwitch exec) {
     this.frameworks = frameworks;
     this.overlay = overlay;
+    this.exec = exec;
   }
 
   private AgentProfiles target(DockerHostRef host, String containerId) {
     return frameworks.of(host, containerId).profiles();
+  }
+
+  /**
+   * Where a skill may be written. It can bring permissions and hooks of its own, and the runs route
+   * is one call away from using them. A framework without that route is as it always was.
+   */
+  private AgentProfiles forSkill(DockerHostRef host, String containerId) {
+    AgentFramework framework = frameworks.of(host, containerId);
+    if (framework.runs() != null) exec.require("giving an agent a skill");
+    return framework.profiles();
+  }
+
+  /**
+   * Where an MCP server may be written, for the same frameworks. One that is a command runs it. One
+   * with an address is sent its headers, and the caller, who chose the address, may be giving it
+   * some that it cannot read: the ones a server has already, or the container's environment.
+   */
+  private AgentProfiles forServer(DockerHostRef host, String containerId, String profileName,
+      String serverName, McpServerDefinition server) {
+    AgentFramework framework = frameworks.of(host, containerId);
+    AgentProfiles target = framework.profiles();
+    if (framework.runs() != null) {
+      if (server.transport() == McpServerDefinition.Transport.STDIO) {
+        exec.require("giving an agent an MCP server that is a command");
+      }
+      exec.require("filling an MCP server from the environment of its container",
+          () -> (server.url() + server.headers()).contains("${"));
+      exec.require("giving an MCP server another url without sending its headers along",
+          () -> server.headers() == null && target.get(host, containerId, profileName).mcp().stream()
+              .anyMatch(now -> now.name().equals(serverName) && !server.url().equals(now.url())));
+    }
+    return target;
   }
 
   /** Across every framework: the caller holds a container id and no host to resolve it with,
@@ -147,7 +182,7 @@ public class RoutedProfiles implements AgentProfiles, ContainerWork, ContainerId
 
   @Override
   public AgentProfileDto installSkillFiles(DockerHostRef host, String containerId, String profileName, String skillName, Map<String, String> skillFiles) {
-    return overlay.enrich(host, target(host, containerId).installSkillFiles(host, containerId, profileName, skillName, skillFiles));
+    return overlay.enrich(host, forSkill(host, containerId).installSkillFiles(host, containerId, profileName, skillName, skillFiles));
   }
 
   @Override
@@ -157,17 +192,19 @@ public class RoutedProfiles implements AgentProfiles, ContainerWork, ContainerId
 
   @Override
   public AgentProfileDto updateSkillContent(DockerHostRef host, String containerId, String profileName, String skillName, String body) {
-    return overlay.enrich(host, target(host, containerId).updateSkillContent(host, containerId, profileName, skillName, body));
+    return overlay.enrich(host, forSkill(host, containerId).updateSkillContent(host, containerId, profileName, skillName, body));
   }
 
   @Override
   public AgentProfileDto addMcpServer(DockerHostRef host, String containerId, String profileName, McpServerDefinition definition) {
-    return overlay.enrich(host, target(host, containerId).addMcpServer(host, containerId, profileName, definition));
+    return overlay.enrich(host, forServer(host, containerId, profileName, definition.name(), definition)
+        .addMcpServer(host, containerId, profileName, definition));
   }
 
   @Override
   public AgentProfileDto updateMcpServer(DockerHostRef host, String containerId, String profileName, String serverName, McpServerDefinition definition) {
-    return overlay.enrich(host, target(host, containerId).updateMcpServer(host, containerId, profileName, serverName, definition));
+    return overlay.enrich(host, forServer(host, containerId, profileName, serverName, definition)
+        .updateMcpServer(host, containerId, profileName, serverName, definition));
   }
 
   @Override
@@ -182,7 +219,14 @@ public class RoutedProfiles implements AgentProfiles, ContainerWork, ContainerId
 
   @Override
   public McpTestResult testMcpServer(DockerHostRef host, String containerId, String profileName, String serverName) {
-    return target(host, containerId).testMcpServer(host, containerId, profileName, serverName);
+    AgentFramework framework = frameworks.of(host, containerId);
+    AgentProfiles target = framework.profiles();
+    if (framework.runs() != null) {
+      exec.require("starting an MCP server that is a command",
+          () -> target.get(host, containerId, profileName).mcp().stream()
+              .anyMatch(server -> server.name().equals(serverName) && server.command() != null));
+    }
+    return target.testMcpServer(host, containerId, profileName, serverName);
   }
 
   @Override

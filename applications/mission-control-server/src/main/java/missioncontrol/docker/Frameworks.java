@@ -2,10 +2,14 @@ package missioncontrol.docker;
 
 import missioncontrol.config.AppProperties;
 import missioncontrol.framework.AgentFramework;
+import missioncontrol.framework.AgentFramework.Capability;
 import missioncontrol.framework.DockerHostRef;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
+import java.util.Set;
 import org.springframework.stereotype.Component;
 
 /**
@@ -48,6 +52,15 @@ public class Frameworks {
     return byId.get(props.defaultFramework());
   }
 
+  /** What a framework's agents can do here: one that can run them but keeps no jobs has them kept
+   *  by this server — see {@code schedules}. */
+  public Set<Capability> capabilities(AgentFramework framework) {
+    Set<Capability> capabilities = EnumSet.noneOf(Capability.class);
+    capabilities.addAll(framework.capabilities());
+    if (framework.runs() != null) capabilities.add(Capability.CRON);
+    return capabilities;
+  }
+
   /** The framework a request named; blank means the default. An unknown id is the caller's error. */
   public AgentFramework byId(String id) {
     if (id == null || id.isBlank()) return defaultFramework();
@@ -68,11 +81,40 @@ public class Frameworks {
     return of(config.getLabels(), config.getImage());
   }
 
+  /**
+   * As {@link #of}, for a container that is known to be an agent's. Falling back to the default is
+   * right for a page about a container somebody opened; a command or a file change must not reach
+   * a database that happens to run on the same host.
+   */
+  public AgentFramework require(DockerHostRef host, String containerId) {
+    var config = clients.forUrl(host.url()).inspectContainerCmd(containerId).exec().getConfig();
+    AgentFramework framework = config == null ? null : known(config.getLabels(), config.getImage());
+    if (framework == null) throw new NoSuchElementException("not an agent container: " + containerId);
+    return framework;
+  }
+
+  /** The whole id of a container that was named, or given by the start of its id. */
+  public String fullId(DockerHostRef host, String containerId) {
+    return clients.forUrl(host.url()).inspectContainerCmd(containerId).exec().getId();
+  }
+
+  /** Refuses a name or a shortened id: what is kept about a container is found, and moved to the
+   *  one that replaces it, by the whole id. */
+  public void requireFullId(DockerHostRef host, String containerId) {
+    if (!fullId(host, containerId).equals(containerId)) {
+      throw new IllegalArgumentException(
+          "containerId must be the whole id, as GET /api/containers lists it");
+    }
+  }
+
   AgentFramework of(Map<String, String> labels, String image) {
+    AgentFramework known = known(labels, image);
+    return known != null ? known : defaultFramework();
+  }
+
+  private AgentFramework known(Map<String, String> labels, String image) {
     AgentFramework labelled = labels == null ? null : byId.get(labels.get(ManagedContainer.FRAMEWORK_LABEL));
-    if (labelled != null) return labelled;
-    AgentFramework byImage = byImage(image);
-    return byImage != null ? byImage : defaultFramework();
+    return labelled != null ? labelled : byImage(image);
   }
 
   /** The framework whose configured repository this image reference belongs to, or null. */

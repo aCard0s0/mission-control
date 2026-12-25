@@ -38,6 +38,7 @@
           <h3 class="mono">{{ a.name }}</h3>
           <div class="role dim">{{ a.role }}</div>
           <div class="model mono faint">{{ a.provider }} / {{ a.model || 'default model' }}</div>
+          @if (a.auth && !a.auth.signedIn) { <span class="chip warn mono">signed out</span> }
 
           <div class="stat-row mono">
             <div><span class="v">{{ a.msgsToday }}</span><span class="k faint">msgs</span></div>

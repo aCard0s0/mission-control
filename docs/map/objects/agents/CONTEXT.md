@@ -7,8 +7,10 @@ here is keyed `(hostId, containerId, profileName)`.
 |---|---|
 | [profile](profile.md) | the agent identity: SOUL, config, skills, sessions. All the paths and the CLI spelling. |
 | [cron-job](cron-job.md) | scheduled runs. Hermes fires them; we manage them. |
+| [headless-run](headless-run.md) | one prompt worked on without a terminal. Claude Code; kept in the container. |
+| [schedule](schedule.md) | agents run on time, in order. Ours, in SQLite, for a framework with no scheduler. |
 | [webhook-subscription](webhook-subscription.md) | inbound routes. A port is published only when a deploy asks; reachability is read from the daemon. |
-| [profile-template](profile-template.md) | the one dashboard-owned noun here — a recipe, in SQLite. |
+| [profile-template](profile-template.md) | dashboard-owned — a recipe, in SQLite. |
 
 Stubs with no card body: skills (`HermesSkills`), sessions (`HermesSessions`), SOUL and config
 (`HermesConfigEditor`, `HermesModelConfig`, `YamlValues`), integrations, gateway state

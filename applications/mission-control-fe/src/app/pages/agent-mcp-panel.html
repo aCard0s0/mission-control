@@ -124,7 +124,7 @@
         <span class="chip off">{{ m.transport }}</span>
         @if (m.catalogServerId) { <span class="chip info">catalog</span> }
         @if (m.updateAvailable) { <span class="chip crit">update available</span> }
-        <span class="faint">{{ m.tools }} tools</span>
+        <span class="faint" [title]="(m.toolNames ?? []).join(', ')">{{ m.tools }} tools</span>
         <span class="faint">{{ m.latencyMs !== null ? m.latencyMs + 'ms' : '—' }}</span>
         @if (m.error) { <span class="faint bad" [title]="m.error">{{ m.error }}</span> }
         <span class="spacer"></span>

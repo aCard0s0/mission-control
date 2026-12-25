@@ -36,6 +36,8 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.NoSuchElementException;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.LongSupplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Answers;
@@ -387,6 +389,38 @@ class TerminalSocketHandlerTest {
   }
 
   @Test
+  void outputAndAKeepaliveCountAsUseAndSilenceDoesNot() throws Exception {
+    // idle once meant "nothing typed", so a pane showing a long agent run was closed mid-run
+    AtomicLong clock = new AtomicLong(1_000);
+    TerminalSocketHandler handler = handler(props(1, 5), clock::get);
+    WebSocketSession session = session("a", "10.0.0.1", QUERY);
+    handler.afterConnectionEstablished(session);
+    long almostIdle = Duration.ofMinutes(29).toMillis();
+
+    clock.addAndGet(almostIdle);
+    attached.onNext(new Frame(StreamType.RAW, "still building".getBytes(StandardCharsets.UTF_8)));
+    clock.addAndGet(almostIdle);
+    handler.handleTextMessage(session, new TextMessage("{\"type\":\"keepalive\"}"));
+    clock.addAndGet(almostIdle);
+    handler.handlePongMessage(session, new PongMessage());
+    handler.sweep();
+
+    verify(session, never()).close(any());
+    // a keepalive is about the connection: nothing of it may reach the shell
+    assertEquals(0, execStdin.available());
+
+    clock.addAndGet(Duration.ofMinutes(2).toMillis());
+    handler.handlePongMessage(session, new PongMessage());
+    handler.sweep();
+
+    verify(session).close(CloseStatus.GOING_AWAY.withReason("terminal idle"));
+    // our own close comes back as a stream error; it is not a second failure to report
+    attached.onError(new IOException("closed"));
+    verify(session, never()).close(CloseStatus.SERVER_ERROR.withReason("stream error"));
+    assertSlotWasReturned(handler);
+  }
+
+  @Test
   void aSessionWhosePingThrowsIsReapedBecauseTheSocketIsGone() throws Exception {
     TerminalSocketHandler handler = handler(props(1, 5));
     WebSocketSession session = session("a", "10.0.0.1", QUERY);
@@ -453,10 +487,19 @@ class TerminalSocketHandlerTest {
   private static final String QUERY = "hostId=dh-local&containerId=cid";
 
   private TerminalSocketHandler handler(TerminalProperties props) {
+    return handler(props, System::currentTimeMillis);
+  }
+
+  private TerminalSocketHandler handler(TerminalProperties props, LongSupplier clock) {
     // the account is the framework's to name: Hermes says `hermes`
     Frameworks frameworks = mock(Frameworks.class);
     when(frameworks.of(any(), any())).thenReturn(TestFrameworks.HERMES);
-    return new TerminalSocketHandler(clients, hosts, props, frameworks);
+    return new TerminalSocketHandler(clients, hosts, props, frameworks) {
+      @Override
+      long now() {
+        return clock.getAsLong();
+      }
+    };
   }
 
   private static TerminalProperties props(int maxSessions, int maxPerClient) {

@@ -7,10 +7,16 @@ import missioncontrol.framework.McpServerDefinition;
 import missioncontrol.agents.api.AddMcpServerRequest;
 import missioncontrol.agents.api.AgentProfileDto;
 import missioncontrol.agents.api.ConnectCatalogMcpRequest;
+import missioncontrol.agents.api.McpCredentialRef;
 import missioncontrol.agents.api.McpTestResult;
+import missioncontrol.audit.McpExecSwitch;
+import missioncontrol.credentials.CredentialService;
 import missioncontrol.framework.DockerHostRef;
 import missioncontrol.hosts.HostService;
 import jakarta.validation.Valid;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.TreeMap;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -35,12 +41,18 @@ class AgentMcpController {
   private final AgentMcpCatalogService mcpCatalog;
   private final AgentLifecycle lifecycle;
   private final HostService hosts;
+  private final CredentialService credentials;
+  private final McpExecSwitch exec;
 
   AgentMcpController(
       AgentProfiles profiles,
       AgentMcpCatalogService mcpCatalog,
       AgentLifecycle lifecycle,
-      HostService hosts) {
+      HostService hosts,
+      CredentialService credentials,
+      McpExecSwitch exec) {
+    this.credentials = credentials;
+    this.exec = exec;
     this.profiles = profiles;
     this.mcpCatalog = mcpCatalog;
     this.lifecycle = lifecycle;
@@ -55,7 +67,42 @@ class AgentMcpController {
       @Valid @RequestBody AddMcpServerRequest request) {
     DockerHostRef host = hosts.requireConnected(hostId);
     mcpCatalog.assertCustom(host, containerId, name, request.name());
-    return profiles.addMcpServer(host, containerId, name, McpServerDefinition.from(request));
+    return profiles.addMcpServer(
+        host, containerId, name, McpServerDefinition.from(resolved(request, false)));
+  }
+
+  /**
+   * The same request with its credential references turned into values, here rather than in a
+   * framework library so that a secret is opened only where it is about to be written.
+   *
+   * @param replacing an update, where headers left out mean "keep what is there". Filling one
+   *                  from a credential replaces them all, so that is asked for rather than guessed
+   */
+  private AddMcpServerRequest resolved(AddMcpServerRequest request, boolean replacing) {
+    if (request.credentials() == null || request.credentials().isEmpty()) return request;
+    // the caller may not read the value, and picks the address it is sent to
+    exec.require("connecting a server with a saved credential");
+    boolean stdio = "stdio".equalsIgnoreCase(request.transport().trim());
+    Map<String, String> given = stdio ? request.environment() : request.headers();
+    String field = stdio ? "environment" : "headers";
+    if (replacing && given == null) {
+      throw new IllegalArgumentException("send `" + field + "` along with `credentials`: together"
+          + " they replace what the server has now ({} when there is nothing else to keep)");
+    }
+    Map<String, String> values = stdio
+        ? new LinkedHashMap<>() : new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+    if (given != null) values.putAll(given);
+    for (McpCredentialRef ref : request.credentials()) {
+      if (ref == null) throw new IllegalArgumentException("credentials must not hold null");
+      String prefix = ref.prefix() == null ? "" : ref.prefix();
+      String value = prefix + credentials.valueFor(ref.credentialId(), ref.key());
+      if (values.putIfAbsent(ref.name().trim(), value) != null) {
+        throw new IllegalArgumentException(ref.name() + " is given more than once");
+      }
+    }
+    return new AddMcpServerRequest(request.name(), request.transport(), request.url(),
+        request.command(), request.args(), request.enabled(),
+        stdio ? request.headers() : values, stdio ? values : request.environment());
   }
 
   /** Replaces a custom MCP definition in one config write. The body name may
@@ -70,7 +117,7 @@ class AgentMcpController {
     DockerHostRef host = hosts.requireConnected(hostId);
     mcpCatalog.assertCustom(host, containerId, name, serverName);
     return profiles.updateMcpServer(
-        host, containerId, name, serverName, McpServerDefinition.from(request));
+        host, containerId, name, serverName, McpServerDefinition.from(resolved(request, true)));
   }
 
   /** Disconnect/reconnect is deliberately separate from permanent deletion so

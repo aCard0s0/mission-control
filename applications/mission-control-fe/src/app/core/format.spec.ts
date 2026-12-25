@@ -50,6 +50,7 @@ describe('relative time formatting', () => {
     expect(until(NOW)).toBe('due');
     expect(until(NOW - DAY)).toBe('due');
     expect(until(NOW + 1)).toBe('<1m');
+    expect(until(Number.POSITIVE_INFINITY)).toBe('not due');
   });
 
   it('switches until units at the minute, hour and day', () => {

@@ -2,6 +2,7 @@ package missioncontrol.web;
 
 import java.io.IOException;
 import java.util.List;
+import missioncontrol.audit.AuditInterceptor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.Resource;
@@ -22,16 +23,21 @@ public class WebConfig implements WebMvcConfigurer {
 
   private final List<String> corsOrigins;
   private final AccessToken accessToken;
+  private final AuditInterceptor audit;
 
-  public WebConfig(@Value("${mc.cors-origins}") List<String> corsOrigins, AccessToken accessToken) {
+  public WebConfig(@Value("${mc.cors-origins}") List<String> corsOrigins, AccessToken accessToken,
+      AuditInterceptor audit) {
     this.corsOrigins = corsOrigins;
     this.accessToken = accessToken;
+    this.audit = audit;
   }
 
-  /** No path patterns on purpose: {@link AccessToken#preHandle} decides by handler. */
+  /** No path patterns on purpose: both decide by handler. The token first, so that a request
+   *  without one leaves nothing in the audit log. */
   @Override
   public void addInterceptors(InterceptorRegistry registry) {
     registry.addInterceptor(accessToken);
+    registry.addInterceptor(audit);
   }
 
   @Override

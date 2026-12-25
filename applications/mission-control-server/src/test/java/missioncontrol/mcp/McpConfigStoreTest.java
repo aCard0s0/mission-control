@@ -8,12 +8,16 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import missioncontrol.agents.api.RedactedOverMcp;
 import missioncontrol.framework.ResourceConflictException;
 import missioncontrol.secrets.SecretCipher;
 import missioncontrol.secrets.SecretsAtRest;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 /**
  * The catalog's trust boundary.
@@ -176,6 +180,30 @@ class McpConfigStoreTest {
     assertEquals("debug", storeWithWrongKey.materializeForRender(config.environment()).get("LOG_LEVEL"));
   }
 
+  @Test
+  void aPlainValueThatLooksLikeASecretIsNotShownToAnAgent() {
+    String key = "sk-" + "x1".repeat(20);
+    StoredConfig config = store.store(validated(List.of(
+        new ConfigValueInput("UPSTREAM", key, false, null),
+        new ConfigValueInput("LOG_LEVEL", "debug", false, null),
+        new ConfigValueInput("API_TOKEN", "typed-without-a-flag", null, null))), null);
+
+    // left unsaid, the flag follows from the name
+    assertTrue(valueOf(config, "API_TOKEN").secret());
+    assertEquals(key, store.redact(config.environment()).getFirst().value());
+
+    MockHttpServletRequest request = new MockHttpServletRequest();
+    request.addHeader(RedactedOverMcp.HEADER, "1");
+    RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+    try {
+      List<ConfigValueDto> seen = store.redact(config.environment());
+      assertEquals(RedactedOverMcp.PLACEHOLDER, seen.get(0).value());
+      assertEquals("debug", seen.get(1).value());
+    } finally {
+      RequestContextHolder.resetRequestAttributes();
+    }
+  }
+
   // ── envelope round trip ────────────────────────────────────────────────────
 
   @Test
@@ -285,12 +313,13 @@ class McpConfigStoreTest {
         () -> store.store(validated(List.of(new ConfigValueInput("TOKEN", "  ", true, false))), null));
     assertEquals("secret value is required: TOKEN", failure.getMessage());
 
-    // and the same when the stored value under that key was never a secret
+    // a value stored as plain text is held too: marking it secret seals it, nothing is retyped
     StoredConfig plain = store.store(validated(
         List.of(new ConfigValueInput("TOKEN", "plain", false, false))), null);
-    assertEquals("secret value is required: TOKEN",
-        assertThrows(IllegalArgumentException.class, () -> store.store(
-            validated(List.of(new ConfigValueInput("TOKEN", "", true, false))), plain)).getMessage());
+    StoredValue sealed = valueOf(store.store(
+        validated(List.of(new ConfigValueInput("TOKEN", "", true, false))), plain), "TOKEN");
+    assertTrue(sealed.secret());
+    assertEquals("plain", CIPHER.decrypt(sealed.value()));
   }
 
   @Test

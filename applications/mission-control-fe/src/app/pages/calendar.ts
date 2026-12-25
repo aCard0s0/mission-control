@@ -2,12 +2,14 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { FormsModule } from '@angular/forms';
 import { AgentStore } from '../core/store/agent-store';
 import { ContainerStore } from '../core/store/container-store';
+import { FrameworkStore } from '../core/store/framework-store';
 import { JobStore } from '../core/store/job-store';
 import { StatusDot } from '../shared/status-dot';
 import { Reveal } from '../shared/reveal';
 import { ago, dayStamp, monthStamp, until } from '../core/format';
 import { SCHEDULE_PRESETS, describeSchedule } from '../core/cron';
 import { CronJob } from '../core/models';
+import { SchedulesPanel } from './schedules-panel';
 
 /** The 1st of the month `d` falls in, at local midnight. */
 const firstOfMonth = (d: Date): Date => new Date(d.getFullYear(), d.getMonth(), 1);
@@ -41,7 +43,7 @@ function monthGrid(month: Date): Date[] {
 @Component({
   selector: 'mc-calendar',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, StatusDot, Reveal],
+  imports: [FormsModule, StatusDot, Reveal, SchedulesPanel],
   templateUrl: './calendar.html',
   styleUrl: './calendar.scss',
 })
@@ -49,6 +51,12 @@ export class CalendarPage {
   protected readonly agents = inject(AgentStore);
   protected readonly containers = inject(ContainerStore);
   protected readonly jobs = inject(JobStore);
+  private readonly frameworks = inject(FrameworkStore);
+
+  /** Whether Mission Control fires these jobs itself. It reads fewer schedules than Hermes does,
+   *  and hands no result on. */
+  protected readonly ours = computed(() =>
+    this.frameworks.supports(this.containers.selected()?.framework, 'RUNS'));
 
   protected readonly ago = ago;
   protected readonly until = until;

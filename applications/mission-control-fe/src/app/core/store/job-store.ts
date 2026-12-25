@@ -160,6 +160,9 @@ export class JobStore {
   }
 }
 
+/** How a run that did not go well is called: by hermes, then by Mission Control's own scheduler. */
+const FAILED = ['fail', 'error', 'timed_out', 'cancelled'];
+
 /** Only non-blank fields are sent, so an edit leaves everything else as it was. */
 function request(fields: {
   schedule?: string; prompt?: string; name?: string; deliver?: string;
@@ -187,7 +190,7 @@ function toCronJob(job: ApiCronJob, containerId: string, agentId: string): CronJ
     deliverTo: job.deliver ?? 'local',
     enabled: job.enabled,
     lastRun: job.lastRunAt,
-    lastStatus: job.lastStatus === 'ok' || job.lastStatus === 'fail' ? job.lastStatus : null,
+    lastStatus: job.lastStatus === 'ok' ? 'ok' : FAILED.includes(job.lastStatus ?? '') ? 'fail' : null,
     nextRun: job.nextRunAt ?? Number.POSITIVE_INFINITY,
   };
 }

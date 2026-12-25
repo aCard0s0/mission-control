@@ -118,13 +118,17 @@ public class HermesFramework implements AgentFramework {
 
   @Override
   public Set<Capability> capabilities() {
-    return EnumSet.allOf(Capability.class);
+    // named one by one: "all of them" would claim whatever the next framework brings
+    return EnumSet.of(Capability.SETUP, Capability.CRON, Capability.WEBHOOKS, Capability.SKILLS,
+        Capability.MCP, Capability.SESSIONS, Capability.SESSION_DELETE, Capability.PAUSE,
+        Capability.LOGS, Capability.CLONE, Capability.AUXILIARY_MODEL);
   }
 
   /** {@code -p} is for named profiles only: {@code default} lives at the home itself. */
   @Override
   public Presentation presentation() {
     return new Presentation("hermes", "hermes -p " + Presentation.NAME,
-        "SOUL.md", "MEMORY.md", "config.yaml", true, List.of(), false);
+        "SOUL.md", "MEMORY.md", "config.yaml", true, List.of(), false,
+        null, "/opt/data/logs/gateways/" + Presentation.NAME);
   }
 }
