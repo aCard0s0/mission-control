@@ -2,11 +2,12 @@
 **/dist
 **/target
 **/.angular
+**/coverage
 .git
 .claude
 docs
 *.md
-.DS_Store
+**/.DS_Store
 data
 # bundled into the jar for the MCP endpoint's api_reference tool
 !docs/api.md

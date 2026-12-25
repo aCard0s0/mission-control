@@ -28,7 +28,7 @@ responses, no SSE, no session id.
 - `McpEndpointController` — `POST /mcp`, JSON-RPC parsing and the five methods
   (`mcpendpoint/McpEndpointController.java:123`); the session playbook a client is handed is
   `INSTRUCTIONS` (`mcpendpoint/McpEndpointController.java:54`)
-- `ApiGateway` — `api_call`: the path guard (`mcpendpoint/ApiGateway.java:235`), read mode
+- `ApiGateway` — `api_call`: the path guard (`mcpendpoint/ApiGateway.java:238`), read mode
   (`mcpendpoint/ApiGateway.java:126`), the secret-route deny (`mcpendpoint/ApiGateway.java:68`),
   the body cap (`mcpendpoint/ApiGateway.java:43`) and the in-flight cap
   (`mcpendpoint/ApiGateway.java:58`). It marks its loopback request

@@ -15,16 +15,11 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpHeaders;
 import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
-import javax.net.ssl.SSLSession;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -195,7 +190,7 @@ class ApiGatewayTest {
     java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
     ApiGateway gateway = new ApiGateway(McpMode.FULL, () -> 1) {
       @Override
-      HttpResponse<String> send(HttpRequest request) throws IOException, InterruptedException {
+      ApiGateway.Answer send(HttpRequest request) throws IOException, InterruptedException {
         entered.countDown();
         release.await();
         throw new IOException("released");
@@ -561,8 +556,8 @@ class ApiGatewayTest {
   void aResponseWithNoBodyReadsAsEmpty() {
     ApiGateway gateway = new ApiGateway(McpMode.FULL, () -> 1) {
       @Override
-      HttpResponse<String> send(HttpRequest request) {
-        return new StubResponse(200, null);
+      ApiGateway.Answer send(HttpRequest request) {
+        return new ApiGateway.Answer(200, null);
       }
     };
 
@@ -574,9 +569,9 @@ class ApiGatewayTest {
     List<HttpRequest> sent = new CopyOnWriteArrayList<>();
     ApiGateway gateway = new ApiGateway(McpMode.FULL, () -> 4321) {
       @Override
-      HttpResponse<String> send(HttpRequest request) {
+      ApiGateway.Answer send(HttpRequest request) {
         sent.add(request);
-        return new StubResponse(200, "{}");
+        return new ApiGateway.Answer(200, "{}");
       }
     };
 
@@ -609,9 +604,9 @@ class ApiGatewayTest {
     List<HttpRequest> sent = new CopyOnWriteArrayList<>();
     ApiGateway gateway = new ApiGateway(McpMode.FULL, () -> 4321) {
       @Override
-      HttpResponse<String> send(HttpRequest request) {
+      ApiGateway.Answer send(HttpRequest request) {
         sent.add(request);
-        return new StubResponse(200, "{}");
+        return new ApiGateway.Answer(200, "{}");
       }
     };
 
@@ -651,7 +646,7 @@ class ApiGatewayTest {
   private ApiGateway sending(ThrowingSend send) {
     return new ApiGateway(McpMode.FULL, () -> 1) {
       @Override
-      HttpResponse<String> send(HttpRequest request) throws IOException, InterruptedException {
+      ApiGateway.Answer send(HttpRequest request) throws IOException, InterruptedException {
         send.run();
         return null;
       }
@@ -661,14 +656,5 @@ class ApiGatewayTest {
   @FunctionalInterface
   private interface ThrowingSend {
     void run() throws IOException, InterruptedException;
-  }
-
-  private record StubResponse(int statusCode, String body) implements HttpResponse<String> {
-    @Override public HttpRequest request() { return null; }
-    @Override public Optional<HttpResponse<String>> previousResponse() { return Optional.empty(); }
-    @Override public HttpHeaders headers() { return HttpHeaders.of(Map.of(), (a, b) -> true); }
-    @Override public Optional<SSLSession> sslSession() { return Optional.empty(); }
-    @Override public URI uri() { return URI.create("http://127.0.0.1/"); }
-    @Override public HttpClient.Version version() { return HttpClient.Version.HTTP_1_1; }
   }
 }
