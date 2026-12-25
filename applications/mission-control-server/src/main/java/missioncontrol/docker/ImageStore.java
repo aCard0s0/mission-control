@@ -56,7 +56,9 @@ public class ImageStore {
     Set<String> tags = new HashSet<>();
     // no withShowAll: that only adds intermediate and dangling layers, which carry a null or
     // <none> repo tag and are discarded immediately below
-    List<Image> images = client.listImagesCmd().exec();
+    // the daemon filters: listing every image takes longer than the browser waits on a host
+    // that holds hundreds of them
+    List<Image> images = client.listImagesCmd().withReferenceFilter(targetRepo).exec();
     for (Image image : images) {
       String[] repoTags = image.getRepoTags();
       if (repoTags == null) continue;
