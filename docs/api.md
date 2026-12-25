@@ -11,7 +11,7 @@ Every route below needs `Authorization: Bearer <MC_AUTH_TOKEN>` and answers 401 
 exceptions are `GET /health` and `GET /config.js`. `./mc token` prints the value:
 
 ```bash
-curl -H "Authorization: Bearer $(./mc token)" http://localhost:8080/api/containers
+curl -H "Authorization: Bearer $(./mc token)" http://localhost:8480/api/containers
 ```
 
 A request whose `Host` is neither loopback nor named in `MC_CORS_ORIGINS` is a 403, whatever it

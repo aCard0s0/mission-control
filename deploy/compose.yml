@@ -169,7 +169,7 @@ services:
       # the server answers to. Exact origins, not https://*.ts.net: a wildcard
       # would admit a page on any tailnet node.
       # The loopback entries cover ./mc start --local.
-      MC_CORS_ORIGINS: https://${TS_HOSTNAME:-mission-control}.${TS_TAILNET:?set TS_TAILNET in deploy/.env — your MagicDNS suffix, e.g. tailnet-name.ts.net},http://localhost:${LOCAL_PORT:-8080},http://127.0.0.1:${LOCAL_PORT:-8080},http://${LOCAL_BIND:-127.0.0.1}:${LOCAL_PORT:-8080}
+      MC_CORS_ORIGINS: https://${TS_HOSTNAME:-mission-control}.${TS_TAILNET:?set TS_TAILNET in deploy/.env — your MagicDNS suffix, e.g. tailnet-name.ts.net},http://localhost:${LOCAL_PORT:-8480},http://127.0.0.1:${LOCAL_PORT:-8480},http://${LOCAL_BIND:-127.0.0.1}:${LOCAL_PORT:-8480}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - mission-control-data:/data
