@@ -3,7 +3,7 @@ package missioncontrol.mcpendpoint;
 import com.fasterxml.jackson.databind.JsonNode;
 import missioncontrol.agents.api.RedactedOverMcp;
 import java.io.IOException;
-import java.io.UncheckedIOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URLEncoder;
@@ -191,12 +191,12 @@ public class ApiGateway {
       return Result.error("too many api_call requests in flight (" + MAX_CONCURRENT
           + "); wait for one to finish and retry");
     }
-    HttpResponse<String> response;
+    Answer response;
     try {
       response = send(request.build());
     } catch (HttpTimeoutException e) {
       return Result.error(method + " " + path + " timed out after " + TIMEOUT.toMinutes() + " minutes");
-    } catch (IOException | UncheckedIOException e) {
+    } catch (IOException e) {
       return Result.error(method + " " + path + " failed: " + e);
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
@@ -213,22 +213,25 @@ public class ApiGateway {
     return new Result("HTTP " + response.statusCode() + "\n\n" + text, response.statusCode() >= 400);
   }
 
+  /** What came back, the body cut at what the cap can show. */
+  record Answer(int statusCode, String body) {}
+
   /**
    * Sends the request. Package-private and non-static so a test can substitute it: every path,
    * method and mode guard above sits before this call, and a test that cannot stop it here has
    * to stand up the whole application to prove a refused path never left this class.
    */
-  HttpResponse<String> send(HttpRequest request) throws IOException, InterruptedException {
+  Answer send(HttpRequest request) throws IOException, InterruptedException {
     // read no further than the cap can show (4 bytes is the widest UTF-8 character): a log tail
     // or session history of any size would otherwise sit whole in the heap, twice, to be cut
-    return http.send(request, info -> HttpResponse.BodySubscribers.mapping(
-        HttpResponse.BodySubscribers.ofInputStream(), in -> {
-          try (in) {
-            return new String(in.readNBytes(MAX_BODY_CHARS * 4 + 4), StandardCharsets.UTF_8);
-          } catch (IOException e) {
-            throw new UncheckedIOException(e);
-          }
-        }));
+    //
+    // Read after send() returns, not in a body subscriber: closing the stream early cancels the
+    // exchange, and inside send() that cancellation could win and fail an answer already read.
+    HttpResponse<InputStream> response = http.send(request, HttpResponse.BodyHandlers.ofInputStream());
+    try (InputStream in = response.body()) {
+      return new Answer(response.statusCode(),
+          new String(in.readNBytes(MAX_BODY_CHARS * 4 + 4), StandardCharsets.UTF_8));
+    }
   }
 
   /** Why a path is refused, or null when it is acceptable. */
