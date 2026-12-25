@@ -120,7 +120,7 @@ export class AgentMcpStore {
     try {
       const r = await this.ctx.api.agents.mcp.test(resolved.ref, serverName);
       this.patchServer(agentId, serverName, server => ({
-        ...server, status: r.status as McpServer['status'], tools: r.tools,
+        ...server, status: r.status as McpServer['status'], tools: r.tools, toolNames: r.toolNames ?? [],
         latencyMs: r.latencyMs, error: r.error, checkedAt: r.checkedAt,
       }));
       if (r.error) this.ctx.toast(`mcp ${serverName}: ${r.error}`);

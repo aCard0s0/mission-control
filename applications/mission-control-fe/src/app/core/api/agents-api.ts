@@ -5,6 +5,7 @@ import {
 import { AgentCronApi } from './agent-cron-api';
 import { AgentMcpApi } from './agent-mcp-api';
 import { AgentRef, agentPath } from './agent-ref';
+import { AgentRunsApi } from './agent-runs-api';
 import { AgentSkillsApi } from './agent-skills-api';
 import { AgentWebhooksApi } from './agent-webhooks-api';
 import { ApiHttp, CONTAINER_WRITE_TIMEOUT_MS, seg } from './http';
@@ -28,21 +29,23 @@ export interface CreateAgentRequest {
 
 /**
  * `/api/agents` — profiles inside an Agent container. Skills, MCP servers and
- * scheduled jobs and webhooks are large enough surfaces of their own to live on
- * {@link AgentsApi.skills}, {@link AgentsApi.mcp}, {@link AgentsApi.cron} and
- * {@link AgentsApi.webhooks}.
+ * scheduled jobs, webhooks and runs are large enough surfaces of their own to live on
+ * {@link AgentsApi.skills}, {@link AgentsApi.mcp}, {@link AgentsApi.cron},
+ * {@link AgentsApi.webhooks} and {@link AgentsApi.runs}.
  */
 export class AgentsApi {
   readonly skills: AgentSkillsApi;
   readonly mcp: AgentMcpApi;
   readonly cron: AgentCronApi;
   readonly webhooks: AgentWebhooksApi;
+  readonly runs: AgentRunsApi;
 
   constructor(private readonly http: ApiHttp) {
     this.skills = new AgentSkillsApi(http);
     this.mcp = new AgentMcpApi(http);
     this.cron = new AgentCronApi(http);
     this.webhooks = new AgentWebhooksApi(http);
+    this.runs = new AgentRunsApi(http);
   }
 
   list(hostId: string, containerId: string): Promise<ApiAgentProfile[]> {

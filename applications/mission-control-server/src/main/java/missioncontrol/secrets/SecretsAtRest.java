@@ -1,5 +1,6 @@
 package missioncontrol.secrets;
 
+import missioncontrol.agents.api.RedactedOverMcp;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -44,6 +45,32 @@ public class SecretsAtRest {
 
   public SecretsAtRest(SecretCipher cipher) {
     this.cipher = cipher;
+  }
+
+  /** A submitted value once it is settled what it says and whether it is a secret. */
+  public record Submission(String value, boolean secret) {}
+
+  /**
+   * Settles a submitted value against what is stored in the clear under the same key.
+   *
+   * <p>A submission that does not say whether it is a secret is one when it already was, or when
+   * it looks like one: reading a left-out flag as "not a secret" is how an API key came to be
+   * stored as plain text and handed to an agent.
+   *
+   * <p>A blank stands for the stored plain value where the caller could not have sent it back —
+   * the entry is becoming a secret, or it was masked on its way out through the MCP gateway.
+   *
+   * @param priorPlain  the value stored in the clear, or null when there is none or it is sealed
+   * @param priorSecret whether the stored entry is a secret
+   */
+  public static Submission settle(
+      String key, String submitted, Boolean secret, String priorPlain, boolean priorSecret) {
+    boolean blank = submitted == null || submitted.isBlank();
+    String known = blank ? priorPlain : submitted;
+    boolean isSecret = secret != null ? secret
+        : priorSecret || RedactedOverMcp.looksSecret(key, known);
+    boolean masked = RedactedOverMcp.active() && RedactedOverMcp.looksSecret(key, priorPlain);
+    return new Submission(blank && (isSecret || masked) ? priorPlain : submitted, isSecret);
   }
 
   /** The envelope for a value the caller holds in the clear. */

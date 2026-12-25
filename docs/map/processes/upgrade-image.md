@@ -72,7 +72,7 @@ Two parts of the copied set are load-bearing and easy to lose:
   shared with [deploy-agent](deploy-agent.md), so a rule changed here changes the deploy form's
   too), `ParkedContainerName`,
   `ContainerInventory` (parked leftovers are hidden from the fleet, reachable via `?all=true`);
-  **all three** `ContainerIdListener` implementations — `board/BoardRepository`,
+  **all four** `ContainerIdListener` implementations — `board/BoardRepository`, `schedules/ScheduleRepository`,
   `mcp/AgentMcpLinkRepository` and `framework/hermes/HermesProfileMcp` (an in-memory tool-count cache, not
   a table, and the one people forget); `core/store/container-lifecycle.ts`.
 - **Does not hit:** host-config customizations applied out of band (`docker update`, CPU or

@@ -92,7 +92,7 @@ export interface ApiContainer {
 /** What a framework can be asked to do. A surface whose capability is missing answers 501. */
 export type FrameworkCapability =
   'SETUP' | 'CRON' | 'WEBHOOKS' | 'SKILLS' | 'MCP' | 'SESSIONS' | 'SESSION_DELETE' | 'PAUSE'
-  | 'LOGS' | 'CLONE' | 'AUXILIARY_MODEL';
+  | 'LOGS' | 'CLONE' | 'AUXILIARY_MODEL' | 'FILES' | 'RUNS';
 
 /** What the UI says or asks differently for one framework's agents. */
 export interface ApiPresentation {
@@ -108,6 +108,10 @@ export interface ApiPresentation {
   providers: string[];
   /** The framework has a login of its own, so an agent can be made without an API key. */
   keyOptional: boolean;
+  /** Typed into a shell to sign one agent in, with `{name}`; null when agents have no login. */
+  signIn: string | null;
+  /** Where an agent's log lines come from, with `{name}` where its name goes. */
+  logs: string;
 }
 
 /** One agent framework this server can deploy and manage. Static for the server's lifetime. */
@@ -354,6 +358,7 @@ export interface ApiMcpTestResult {
   name: string;
   status: 'unknown' | 'connected' | 'error' | 'disabled' | string;
   tools: number;
+  toolNames: string[];
   latencyMs: number | null;
   error: string | null;
   checkedAt: number;
@@ -587,6 +592,15 @@ export interface ApiAgentProfile {
   integrations: ApiIntegration[];
   gateway: ApiGateway;
   lastActive: number;
+  /** Null for a framework whose agents have no login of their own, and when it is unknown. */
+  auth: ApiAgentAuth | null;
+}
+
+/** Whether an agent is signed in to its model. Never the account behind it. */
+export interface ApiAgentAuth {
+  signedIn: boolean;
+  method: string | null;
+  plan: string | null;
 }
 
 export interface ApiSetupApiKey {
@@ -706,6 +720,94 @@ export interface ApiCronJobRequest {
   deliver?: string;
   repeat?: number | null;
   skills?: string[];
+}
+
+/** What an agent is asked to do on its own. The rest of the options come from its run settings. */
+export interface ApiRunRequest {
+  prompt: string;
+}
+
+/** A tool an agent wanted to use and was not allowed to; `input` is what for, as JSON. */
+export interface ApiRunDenial {
+  tool: string;
+  input: string | null;
+}
+
+/** One headless run. `result` and each denial's `input` are null in a listing. */
+export interface ApiRun {
+  runId: string;
+  status: 'queued' | 'running' | 'ok' | 'error' | 'timed_out' | 'cancelled';
+  createdAt: number;
+  startedAt: number | null;
+  endedAt: number | null;
+  /** The start of it. */
+  prompt: string;
+  effort: string | null;
+  permissionMode: string | null;
+  exitCode: number | null;
+  turns: number | null;
+  /** The agent's own words: text to show, never to trust. */
+  result: string | null;
+  resultTruncated: boolean;
+  sessionId: string | null;
+  denials: ApiRunDenial[];
+  error: string | null;
+}
+
+/** What an agent's runs may do. On a write, `''` and `[]` clear a setting. */
+export interface ApiRunSettings {
+  effort: string | null;
+  permissionMode: string | null;
+  allow: string[];
+  deny: string[];
+}
+
+/** How a step went; `status` is a run's, or `not_needed`. */
+export interface ApiScheduleResult {
+  status: string;
+  at: number;
+  runId: string | null;
+  result: string | null;
+  error: string | null;
+}
+
+/** What a schedule is doing. `step` counts from 1; the final one is one more than there are steps. */
+export interface ApiScheduleCurrent {
+  step: number;
+  agent: string;
+  runId: string | null;
+  cycleStartedAt: number;
+}
+
+/** One agent's turn in a schedule, and how the last one went. */
+export interface ApiScheduleStep {
+  agent: string;
+  prompt: string;
+  /** Runs the step only while a file matches. */
+  when?: { files: string };
+  last: ApiScheduleResult | null;
+}
+
+/** Agents that Mission Control runs on time, one after the other. */
+export interface ApiSchedule {
+  id: string;
+  hostId: string;
+  containerId: string;
+  name: string;
+  schedule: string;
+  repeat: number | null;
+  until: string | null;
+  state: 'active' | 'paused' | 'stopping' | 'ended';
+  endReason: string | null;
+  endedAt: number | null;
+  nextRunAt: number | null;
+  started: number;
+  done: number;
+  skipped: number;
+  failed: number;
+  current: ApiScheduleCurrent | null;
+  steps: ApiScheduleStep[];
+  finalStep: ApiScheduleStep | null;
 }
 
 /** One webhook route. The HMAC secret is never part of a listing. */

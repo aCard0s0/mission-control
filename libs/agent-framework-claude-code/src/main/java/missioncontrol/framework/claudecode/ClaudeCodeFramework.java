@@ -1,7 +1,9 @@
 package missioncontrol.framework.claudecode;
 
+import missioncontrol.framework.AgentFiles;
 import missioncontrol.framework.AgentFramework;
 import missioncontrol.framework.AgentProfiles;
+import missioncontrol.framework.AgentRuns;
 import missioncontrol.framework.AgentSetup;
 import missioncontrol.framework.Presentation;
 import missioncontrol.framework.RuntimeSpec;
@@ -17,10 +19,10 @@ import org.springframework.stereotype.Component;
  * <p>Anthropic publishes no image, so the one deployed is ours: {@code deploy/claude-code}, built
  * by {@code ./mc build claude-code}. It runs as {@code node}, keeps every agent below
  * {@code /data}, and stays up doing nothing — Claude Code has no gateway, so an agent works when
- * someone opens it from the terminal or execs {@code claude -p}.
+ * someone opens it from the terminal, or when {@link ClaudeCodeRuns} runs {@code claude -p}.
  *
- * <p>What this library does not do is said by {@link #capabilities}: scheduled jobs, webhooks,
- * the credential page, logs, pause, cloning and deleting a session are not offered.
+ * <p>What this library does not do is said by {@link #capabilities}: webhooks, the credential
+ * page, pause, cloning and deleting a session are not offered.
  */
 @Component
 public class ClaudeCodeFramework implements AgentFramework {
@@ -50,10 +52,15 @@ public class ClaudeCodeFramework implements AgentFramework {
 
   private final ClaudeCodeProfiles profiles;
   private final ClaudeCodeSetup setup;
+  private final ClaudeCodeFiles files;
+  private final ClaudeCodeRuns runs;
 
-  ClaudeCodeFramework(ClaudeCodeProfiles profiles, ClaudeCodeSetup setup) {
+  ClaudeCodeFramework(ClaudeCodeProfiles profiles, ClaudeCodeSetup setup, ClaudeCodeFiles files,
+      ClaudeCodeRuns runs) {
     this.profiles = profiles;
     this.setup = setup;
+    this.files = files;
+    this.runs = runs;
   }
 
   @Override public String id() { return ID; }
@@ -86,9 +93,14 @@ public class ClaudeCodeFramework implements AgentFramework {
   /** Only so a blueprint's key can be written; see {@link ClaudeCodeSetup}. */
   @Override public AgentSetup setup() { return setup; }
 
+  @Override public AgentFiles files() { return files; }
+
+  @Override public AgentRuns runs() { return runs; }
+
   @Override
   public Set<Capability> capabilities() {
-    return EnumSet.of(Capability.SKILLS, Capability.MCP, Capability.SESSIONS);
+    return EnumSet.of(Capability.SKILLS, Capability.MCP, Capability.SESSIONS, Capability.LOGS,
+        Capability.FILES, Capability.RUNS);
   }
 
   /** The key is optional: {@code /login} in the terminal, or a token given to the deploy. */
@@ -97,6 +109,7 @@ public class ClaudeCodeFramework implements AgentFramework {
     return new Presentation(
         "claude-agent " + ClaudeCodePaths.DEFAULT_PROFILE, "claude-agent " + Presentation.NAME,
         "CLAUDE.md", "MEMORY.md", "settings.json", false,
-        List.of(ClaudeCodeProfiles.PROVIDER), true);
+        List.of(ClaudeCodeProfiles.PROVIDER), true,
+        "claude-agent " + Presentation.NAME + " auth login", "headless runs and schedules");
   }
 }

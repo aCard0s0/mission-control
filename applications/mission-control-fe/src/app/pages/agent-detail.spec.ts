@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AgentProfile, ChatMessage, SessionInfo } from '../core/models';
+import { TerminalRequestStore } from '../core/store/terminal-request-store';
 import { AgentDetailPage } from './agent-detail';
 import { TestFixture, button, el, fill, press, settle, text, stubConfirm } from '../testing/dom';
 import { FRAMEWORKS, agent as buildAgent, container, skill } from '../testing/models';
@@ -868,6 +869,7 @@ describe('AgentDetailPage on a framework that lacks capabilities', () => {
     expect(text(fixture)).not.toContain('SESSIONS tab');
     // the gateway panel itself stays: its state is read, not acted on
     expect(text(fixture)).toContain('GATEWAY');
+    expect(text(fixture)).not.toContain('~/.hermes');
   });
 
   it('names Claude Code\'s own files, and offers no save on a config it cannot write', () => {
@@ -882,6 +884,29 @@ describe('AgentDetailPage on a framework that lacks capabilities', () => {
     expect(el(fixture).querySelector('textarea.soul')).toBeNull();
     expect(Array.from(el(fixture).querySelectorAll('button')).map(b => (b.textContent ?? '').trim()))
       .not.toContain('save');
+  });
+
+  it('says a Claude Code agent is signed out, and opens the login in a terminal of its own', () => {
+    const { fixture, store } = renderOn('claude-code');
+    expect(text(fixture)).toContain('unknown');
+
+    store.held.set([agent({ auth: { signedIn: false, method: null, plan: null } })]);
+    fixture.detectChanges();
+    expect(text(fixture)).toContain('signed out');
+    press(fixture, 'sign in');
+    expect(TestBed.inject(TerminalRequestStore).request()).toMatchObject({
+      containerId: 'c-1', agentKey: 'a-atlas/sign-in', command: 'claude-agent atlas auth login',
+    });
+
+    store.held.set([agent({ auth: { signedIn: true, method: 'claude.ai', plan: 'max' } })]);
+    fixture.detectChanges();
+    expect(text(fixture)).toContain('claude.ai · max');
+  });
+
+  it('asks nobody to sign in to a framework without a login', () => {
+    const { fixture } = renderOn('hermes');
+
+    expect(text(fixture)).not.toContain('sign-in');
   });
 
   it('lists Claude Code\'s sessions without a delete that would answer 501', async () => {

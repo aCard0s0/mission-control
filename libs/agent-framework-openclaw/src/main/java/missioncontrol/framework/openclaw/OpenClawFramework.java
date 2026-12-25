@@ -109,6 +109,7 @@ public class OpenClawFramework implements AgentFramework {
   @Override
   public Presentation presentation() {
     return new Presentation(
-        null, null, "SOUL.md", "MEMORY.md", "openclaw.json", false, List.of(), false);
+        null, null, "SOUL.md", "MEMORY.md", "openclaw.json", false, List.of(), false,
+        null, OpenClawPaths.LOG_DIR);
   }
 }

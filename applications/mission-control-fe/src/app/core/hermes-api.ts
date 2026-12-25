@@ -12,6 +12,7 @@ import { PromptGroupsApi } from './api/prompt-groups-api';
 import { PromptsApi } from './api/prompts-api';
 import { InferenceEndpointsApi } from './api/inference-endpoints-api';
 import { ProvidersApi } from './api/providers-api';
+import { SchedulesApi } from './api/schedules-api';
 import { ServerApi } from './api/server-api';
 import { SkillsApi } from './api/skills-api';
 import { SkillGroupsApi } from './api/skill-groups-api';
@@ -36,6 +37,7 @@ export { saveAccessToken, signInRequired, terminalProtocols } from './api/access
 export type { ApiServerInfo } from './api/server-api';
 /** The four routes a library client answers — what `LibraryStore` reads and writes through. */
 export type { CrudApi } from './api/crud-api';
+export type { ScheduleAction } from './api/schedules-api';
 
 export class HermesApi {
   private readonly base: string;
@@ -57,6 +59,7 @@ export class HermesApi {
   readonly endpoints: InferenceEndpointsApi;
   readonly templates: TemplatesApi;
   readonly board: BoardApi;
+  readonly schedules: SchedulesApi;
   readonly server: ServerApi;
 
   /** `http` is the one seam a test substitutes to answer every resource
@@ -79,6 +82,7 @@ export class HermesApi {
     this.endpoints = new InferenceEndpointsApi(this.http);
     this.templates = new TemplatesApi(this.http);
     this.board = new BoardApi(this.http);
+    this.schedules = new SchedulesApi(this.http);
     this.server = new ServerApi(this.http);
   }
 

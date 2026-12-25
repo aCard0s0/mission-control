@@ -44,7 +44,8 @@ fires them.
   that cannot be read loses only its own entries.
 - **joins:** the profile's gateway state (`HermesGatewayState`) — jobs exist but do not fire
   without it
-- **looks-like-but-is-not:** anything Mission Control schedules. There is no scheduler here.
+- **looks-like-but-is-not:** a [schedule](schedule.md), which Mission Control fires itself for a
+  framework that has no scheduler. The same routes serve both.
 
 ## If you change this
 

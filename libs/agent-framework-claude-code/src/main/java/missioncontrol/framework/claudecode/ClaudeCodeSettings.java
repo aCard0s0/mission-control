@@ -37,7 +37,7 @@ class ClaudeCodeSettings {
 
   /** The settings of an agent that exists. Without the check, a write to an unknown name would
    *  make its directory, and so an agent. */
-  private ObjectNode read(DockerHostRef host, String containerId, String name) {
+  ObjectNode read(DockerHostRef host, String containerId, String name) {
     String path = ClaudeCodePaths.settings(ClaudeCodePaths.configDir(name));
     String raw = container.readFiles(host, containerId, List.of(path)).get(path);
     if (raw.isBlank()) throw new NoSuchElementException("no settings.json for agent: " + name);

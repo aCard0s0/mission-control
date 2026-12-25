@@ -19,16 +19,38 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import org.springframework.stereotype.Service;
 
 /** Bounded non-interactive {@code docker exec} with argument-safe failures. */
 @Service
 public class DockerExecService implements ContainerExec {
 
-
-
   /** How long past the caller's wait a command may run — see {@link #boundedInContainer}. */
   private static final int KILL_GRACE_SECONDS = 5;
+
+  /** What {@code timeout} exits with after the TERM, and after the KILL. */
+  private static final int TIMED_OUT = 124;
+  private static final int KILLED = 137;
+
+  /**
+   * {@code $1} is the grace, {@code $2} the limit, the rest the command. {@code timeout} leads the
+   * group everything runs in, and is done as soon as the command itself is: a child that ignored
+   * the TERM would outlive both. So once it reports a timeout, what is left of the group gets the
+   * same grace and then no choice. The detour over descriptor 3 is for {@code &}, which would
+   * otherwise give the command an empty input.
+   */
+  private static final String CAPTURE = """
+      grace="$1"; limit="$2"; shift 2
+      exec 3<&0
+      timeout -k "$grace" "$limit" "$@" <&3 3<&- &
+      group=$!
+      wait $group; code=$?
+      if [ $code -eq 124 ] || [ $code -eq 137 ]; then
+        while [ "$grace" -gt 0 ] && kill -s 0 -- "-$group" 2>/dev/null; do sleep 1; grace=$((grace - 1)); done
+        kill -s KILL -- "-$group" 2>/dev/null
+      fi
+      exit $code""";
 
   private final DockerClients clients;
 
@@ -82,6 +104,103 @@ public class DockerExecService implements ContainerExec {
       boolean sensitive,
       Duration timeout,
       byte[] stdin) {
+    ByteArrayOutputStream stdout = new ByteArrayOutputStream();
+    ByteArrayOutputStream stderr = new ByteArrayOutputStream();
+    Ended ended = attach(host, containerId, user, null, boundedInContainer(command, timeout),
+        operation, sensitive, timeout, stdin, stdout::writeBytes, stderr::writeBytes);
+    if (!ended.finished()) {
+      throw new UpstreamUnavailableException(operation + " timed out after "
+          + Math.max(1, timeout.toSeconds()) + "s" + where(host, containerId));
+    }
+    String out = stdout.toString(StandardCharsets.UTF_8);
+    String err = stderr.toString(StandardCharsets.UTF_8);
+    if (ended.exitCode() == null) {
+      // the daemon has no exit status for this exec — it never completed, or the
+      // inspection raced it. Treating that as 0 tells every caller the command
+      // succeeded, which for a config write or a profile delete means reporting a
+      // mutation that may not have happened.
+      if (check) throw new UpstreamUnavailableException(operation + " exit status unavailable");
+      return new ExecResult(EXIT_STATUS_UNAVAILABLE, out, err);
+    }
+    int exitCode = ended.exitCode();
+    if (check && exitCode != 0) {
+      throw commandFailure(operation, exitCode, sensitive, out, err);
+    }
+    return new ExecResult(exitCode, out, err);
+  }
+
+  /**
+   * What a command somebody asked for left behind, whatever became of it.
+   *
+   * @param exitCode  the command's own, or {@link #EXIT_STATUS_UNAVAILABLE}
+   * @param truncated whether either stream was longer than what is kept of it
+   */
+  public record Captured(int exitCode, String stdout, String stderr, boolean truncated,
+      boolean timedOut, long durationMs) {}
+
+  /**
+   * Runs a command for its output rather than its effect on this application: a failure or a
+   * timeout is an answer, with what was printed until then. {@code stdin} is closed after the
+   * last byte, unlike in {@link #runAsUser}, because this command was not written for that.
+   *
+   * <p>ponytail: what is killed at the limit is the process group. A command that puts a child in
+   * a session of its own ({@code setsid}) leaves that child running; a cgroup per exec would
+   * catch it, and the daemon offers none.
+   */
+  public Captured capture(DockerHostRef host, String containerId, String user, List<String> command,
+      String cwd, byte[] stdin, Duration limit) {
+    List<String> argv = new ArrayList<>(List.of("sh", "-c", CAPTURE, "_",
+        String.valueOf(KILL_GRACE_SECONDS), String.valueOf(limit.toSeconds())));
+    if (stdin != null) {
+      argv.addAll(List.of("sh", "-c", "n=$1; shift; head -c \"$n\" | \"$@\"", "_",
+          String.valueOf(stdin.length)));
+    }
+    argv.addAll(command);
+    CappedText stdout = new CappedText();
+    CappedText stderr = new CappedText();
+    long start = System.nanoTime();
+    Ended ended = attach(host, containerId, user, cwd, argv.toArray(new String[0]), "command", true,
+        limit.plusSeconds(3 * KILL_GRACE_SECONDS), stdin, stdout::add, stderr::add);
+    long tookMs = (System.nanoTime() - start) / 1_000_000;
+    int exitCode = ended.exitCode() == null ? EXIT_STATUS_UNAVAILABLE : ended.exitCode();
+    // 124 and 137 are what `timeout` answers with, and what any command may: only the clock tells
+    boolean timedOut = !ended.finished()
+        || (exitCode == TIMED_OUT || exitCode == KILLED) && tookMs >= limit.toMillis();
+    return new Captured(exitCode, stdout.text(), stderr.text(),
+        stdout.truncated() || stderr.truncated(), timedOut, tookMs);
+  }
+
+  /** The start of a stream that may never end: the rest is read, so the command is not held up. */
+  private static final class CappedText {
+    private static final int MAX_BYTES = 32 * 1024;
+    private final ByteArrayOutputStream kept = new ByteArrayOutputStream();
+    private boolean truncated;
+
+    synchronized void add(byte[] chunk) {
+      int room = Math.min(chunk.length, MAX_BYTES - kept.size());
+      kept.write(chunk, 0, room);
+      truncated |= room < chunk.length;
+    }
+
+    synchronized boolean truncated() {
+      return truncated;
+    }
+
+    synchronized String text() {
+      String text = kept.toString(StandardCharsets.UTF_8);
+      // a character the cap fell in the middle of
+      return truncated && text.endsWith("\uFFFD") ? text.substring(0, text.length() - 1) : text;
+    }
+  }
+
+  /** @param exitCode null when the daemon has none, and when the wait ended first */
+  private record Ended(boolean finished, Integer exitCode) {}
+
+  /** One exec, attached until it ends or {@code wait} does. Failures of the daemon are translated
+   *  here; what an exit code means is the caller's. */
+  private Ended attach(DockerHostRef host, String containerId, String user, String cwd,
+      String[] argv, String operation, boolean sensitive, Duration wait, byte[] stdin,
+      Consumer<byte[]> stdout, Consumer<byte[]> stderr) {
     // streaming: an exec attach is silent for as long as the command runs, so a socket
     // timeout here would cap every caller's budget at the transport's ceiling
     DockerClient client = clients.streamingForUrl(host.url());
@@ -91,7 +210,8 @@ public class DockerExecService implements ContainerExec {
           .withAttachStdout(true)
           .withAttachStderr(true)
           .withAttachStdin(stdin != null)
-          .withCmd(boundedInContainer(command, timeout));
+          .withCmd(argv);
+      if (cwd != null) create.withWorkingDir(cwd);
       if (user != null && !user.isBlank()) create.withUser(user);
       exec = create.exec();
     } catch (ConflictException notRunning) {
@@ -106,14 +226,12 @@ public class DockerExecService implements ContainerExec {
       throw e;
     }
 
-    ByteArrayOutputStream stdout = new ByteArrayOutputStream();
-    ByteArrayOutputStream stderr = new ByteArrayOutputStream();
     ResultCallback.Adapter<Frame> callback = new ResultCallback.Adapter<>() {
       @Override
       public void onNext(Frame frame) {
         if (frame.getPayload() == null) return;
-        if (frame.getStreamType() == StreamType.STDERR) stderr.writeBytes(frame.getPayload());
-        else stdout.writeBytes(frame.getPayload());
+        if (frame.getStreamType() == StreamType.STDERR) stderr.accept(frame.getPayload());
+        else stdout.accept(frame.getPayload());
       }
     };
 
@@ -122,7 +240,7 @@ public class DockerExecService implements ContainerExec {
       var start = client.execStartCmd(exec.getId());
       if (stdin != null) start.withStdIn(new ByteArrayInputStream(stdin));
       finished = start.exec(callback)
-          .awaitCompletion(Math.max(1, timeout.toMillis()), TimeUnit.MILLISECONDS);
+          .awaitCompletion(Math.max(1, wait.toMillis()), TimeUnit.MILLISECONDS);
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
       throw new UpstreamUnavailableException(operation + " interrupted" + where(host, containerId), e);
@@ -142,33 +260,13 @@ public class DockerExecService implements ContainerExec {
         callback.close();
       } catch (Exception ignored) { }
     }
-    if (!finished) {
-      throw new UpstreamUnavailableException(operation + " timed out after "
-          + Math.max(1, timeout.toSeconds()) + "s" + where(host, containerId));
-    }
-
-    Integer inspected;
+    if (!finished) return new Ended(false, null);
     try {
-      inspected = client.inspectExecCmd(exec.getId()).exec().getExitCode();
+      return new Ended(true, client.inspectExecCmd(exec.getId()).exec().getExitCode());
     } catch (RuntimeException e) {
       if (sensitive) throw new UpstreamUnavailableException(operation + " failed", e);
       throw e;
     }
-    String out = stdout.toString(StandardCharsets.UTF_8);
-    String err = stderr.toString(StandardCharsets.UTF_8);
-    if (inspected == null) {
-      // the daemon has no exit status for this exec — it never completed, or the
-      // inspection raced it. Treating that as 0 tells every caller the command
-      // succeeded, which for a config write or a profile delete means reporting a
-      // mutation that may not have happened.
-      if (check) throw new UpstreamUnavailableException(operation + " exit status unavailable");
-      return new ExecResult(EXIT_STATUS_UNAVAILABLE, out, err);
-    }
-    int exitCode = inspected;
-    if (check && exitCode != 0) {
-      throw commandFailure(operation, exitCode, sensitive, out, err);
-    }
-    return new ExecResult(exitCode, out, err);
   }
 
   /**

@@ -39,7 +39,7 @@ public class FrameworksController {
     AgentFramework fallback = frameworks.defaultFramework();
     return frameworks.all().stream()
         .map(f -> new FrameworkDto(
-            f.id(), f.label(), frameworks.repository(f), f.capabilities(), f == fallback,
+            f.id(), f.label(), frameworks.repository(f), frameworks.capabilities(f), f == fallback,
             f.presentation()))
         .toList();
   }

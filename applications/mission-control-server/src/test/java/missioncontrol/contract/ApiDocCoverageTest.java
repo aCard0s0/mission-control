@@ -88,6 +88,22 @@ class ApiDocCoverageTest {
     });
   }
 
+  /** Those the dashboard does not call are the ones only this file tells anybody about: an agent on
+   *  the MCP endpoint finds a route by reading it. */
+  @Test
+  void everyOtherApiRouteIsWrittenDownToo() {
+    Path doc = RepoDocs.apiDoc();
+    assumeTrue(doc != null, "docs/api.md is not in this checkout — nothing to check against");
+    Set<String> documented = mentionsIn(doc);
+    List<String> undocumented = handlerMapping.getHandlerMethods().keySet().stream()
+        .flatMap(route -> route.getPatternValues().stream().filter(path -> path.startsWith("/api/"))
+            .flatMap(path -> route.getMethodsCondition().getMethods().stream()
+                .map(method -> method + " " + normalize(path))))
+        .filter(route -> !isDocumented(route, documented)).sorted().toList();
+
+    assertTrue(undocumented.isEmpty(), "served, but nowhere in docs/api.md: " + undocumented);
+  }
+
   /** `METHOD pattern` for every entry in the published contract, as the server matched it. */
   private List<String> patternsTheDashboardCalls() {
     Set<String> patterns = new LinkedHashSet<>();

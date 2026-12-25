@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import missioncontrol.agents.api.RedactedOverMcp;
 import missioncontrol.credentials.api.CredentialDto;
 import missioncontrol.credentials.api.CredentialEntryDto;
 import missioncontrol.credentials.api.CredentialEntryInput;
@@ -22,6 +23,9 @@ import java.util.NoSuchElementException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 /**
  * The credential store's trust boundary, over real sqlite.
@@ -35,6 +39,9 @@ import org.junit.jupiter.api.Test;
  * which would otherwise be the whole cost of this suite.
  */
 class CredentialServiceTest {
+
+  /** Shaped like a provider key, and assembled so that no scanner takes this file for a leak. */
+  private static final String FAKE_KEY = "sk-" + "x1".repeat(20);
 
   private static final SecretCipher CIPHER = new SecretCipher("test-secret", "", false);
   /** A different key: anything CIPHER wrote is unrecoverable to this one. */
@@ -66,6 +73,21 @@ class CredentialServiceTest {
 
   private static CredentialEntryInput plain(String key, String value) {
     return new CredentialEntryInput(key, value, false);
+  }
+
+  private static CredentialEntryInput unflagged(String key, String value) {
+    return new CredentialEntryInput(key, value, null);
+  }
+
+  private static void viaMcp(Runnable work) {
+    MockHttpServletRequest request = new MockHttpServletRequest();
+    request.addHeader(RedactedOverMcp.HEADER, "1");
+    RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+    try {
+      work.run();
+    } finally {
+      RequestContextHolder.resetRequestAttributes();
+    }
   }
 
   private static CredentialEntryDto entryOf(CredentialDto dto, String key) {
@@ -137,13 +159,56 @@ class CredentialServiceTest {
   }
 
   @Test
-  void aPlainEntryIsNotPromotedToASecretsEnvelopeOnABlankSubmission() {
-    // it holds readable plaintext; carrying it forward as a secret would hand back something
-    // that was never encrypted
-    CredentialDto saved = service.create(request("signal", plain("SIGNAL_HTTP_URL", "http://signal:8080")));
+  void aPlainEntryBecomesASecretWithoutItsValueBeingTypedAgain() {
+    // marking a leaked key secret has to be one click: asking for the value again is asking the
+    // operator to go and find it, and an agent was never shown it at all
+    CredentialDto saved = service.create(request("prod", plain("OPENAI_API_KEY", FAKE_KEY)));
 
-    assertThrows(IllegalArgumentException.class,
-        () -> service.update(saved.id(), request("signal", secret("SIGNAL_HTTP_URL", ""))));
+    service.update(saved.id(), request("prod", secret("OPENAI_API_KEY", "")));
+
+    CredentialEntry kept = stored(saved.id(), "OPENAI_API_KEY");
+    assertTrue(kept.secret());
+    assertFalse(kept.value().contains(FAKE_KEY), "promoted without being encrypted");
+    assertEquals(FAKE_KEY, CIPHER.decrypt(kept.value()));
+  }
+
+  @Test
+  void anEntryThatDoesNotSayWhetherItIsASecretIsOneWhenItLooksLikeOne() {
+    CredentialDto saved = service.create(request("prod",
+        unflagged("OPENAI_API_KEY", "whatever-the-value"),   // by its name
+        unflagged("NOTES", FAKE_KEY),                        // by its value
+        unflagged("TELEGRAM_HOME_CHANNEL", "#ops")));        // neither
+
+    assertTrue(entryOf(saved, "OPENAI_API_KEY").secret());
+    assertTrue(entryOf(saved, "NOTES").secret());
+    assertFalse(entryOf(saved, "TELEGRAM_HOME_CHANNEL").secret());
+
+    // and leaving the flag out of an update does not turn a secret back into plain text
+    service.update(saved.id(), request("prod", unflagged("NOTES", "short")));
+    assertTrue(stored(saved.id(), "NOTES").secret());
+  }
+
+  @Test
+  void aSecretStoredAsPlainTextIsReportedAndIsNotShownToAnAgent() {
+    CredentialDto saved = service.create(request("prod",
+        plain("OPENAI_API_KEY", FAKE_KEY), plain("TELEGRAM_HOME_CHANNEL", "#ops")));
+
+    // the dashboard edits the value, so it still gets it — with the warning
+    assertEquals(FAKE_KEY, entryOf(service.list().getFirst(), "OPENAI_API_KEY").value());
+    assertTrue(entryOf(saved, "OPENAI_API_KEY").problem().contains("mark it secret"));
+    assertNull(entryOf(saved, "TELEGRAM_HOME_CHANNEL").problem());
+
+    viaMcp(() -> {
+      CredentialDto seen = service.list().getFirst();
+      assertEquals(RedactedOverMcp.PLACEHOLDER, entryOf(seen, "OPENAI_API_KEY").value());
+      assertEquals("#ops", entryOf(seen, "TELEGRAM_HOME_CHANNEL").value());
+      // an agent editing the other entry sends this one back blank: it was never shown the value
+      service.update(saved.id(), request("prod",
+          plain("OPENAI_API_KEY", ""), plain("TELEGRAM_HOME_CHANNEL", "#new")));
+    });
+
+    assertEquals(FAKE_KEY, stored(saved.id(), "OPENAI_API_KEY").value());
+    assertEquals("#new", stored(saved.id(), "TELEGRAM_HOME_CHANNEL").value());
   }
 
   @Test

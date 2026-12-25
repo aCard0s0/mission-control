@@ -7,6 +7,9 @@ import static missioncontrol.agents.web.AgentWebFixture.PROFILE;
 import static missioncontrol.agents.web.AgentWebFixture.hostIsConnected;
 import static missioncontrol.agents.web.AgentWebFixture.hostIsDown;
 import static missioncontrol.agents.web.AgentWebFixture.profile;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -20,6 +23,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -29,11 +33,16 @@ import missioncontrol.framework.AgentProfiles;
 import missioncontrol.framework.McpServerDefinition;
 import missioncontrol.agents.api.ConnectCatalogMcpRequest;
 import missioncontrol.agents.api.McpTestResult;
+import missioncontrol.audit.McpExecSwitch;
+import missioncontrol.credentials.CredentialService;
 import missioncontrol.errors.ApiExceptionHandler;
 import missioncontrol.hosts.HostService;
 import java.util.List;
+import java.util.Map;
+import java.util.NoSuchElementException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
@@ -61,6 +70,7 @@ class AgentMcpControllerTest {
   private HostService hosts;
   private AgentMcpCatalogService mcpCatalog;
   private AgentLifecycle lifecycle;
+  private CredentialService credentials;
   private MockMvc mvc;
 
   @BeforeEach
@@ -69,9 +79,10 @@ class AgentMcpControllerTest {
     hosts = mock(HostService.class);
     mcpCatalog = mock(AgentMcpCatalogService.class);
     lifecycle = mock(AgentLifecycle.class);
+    credentials = mock(CredentialService.class);
     mvc = MockMvcBuilders
         .standaloneSetup(new AgentMcpController(
-            profiles, mcpCatalog, lifecycle, hosts))
+            profiles, mcpCatalog, lifecycle, hosts, credentials, new McpExecSwitch(false)))
         .setControllerAdvice(new ApiExceptionHandler())
         .build();
   }
@@ -112,6 +123,68 @@ class AgentMcpControllerTest {
     verifyNoInteractions(profiles);
     verifyNoInteractions(lifecycle);
     verifyNoInteractions(hosts);
+  }
+
+  private McpServerDefinition saved(String body) throws Exception {
+    hostIsConnected(hosts);
+    when(credentials.valueFor("cred-1", "GITHUB_TOKEN")).thenReturn("tok-0123456789");
+    when(profiles.addMcpServer(any(), anyString(), anyString(), any())).thenReturn(profile(PROFILE));
+    ArgumentCaptor<McpServerDefinition> written = ArgumentCaptor.forClass(McpServerDefinition.class);
+    mvc.perform(post(MCP).contentType(MediaType.APPLICATION_JSON).content(body))
+        .andExpect(status().isOk())
+        .andExpect(content().string(not(containsString("tok-0123456789"))));
+    verify(profiles).addMcpServer(eq(HOST), eq(CONTAINER), eq(PROFILE), written.capture());
+    return written.getValue();
+  }
+
+  @Test
+  void aHeaderIsFilledFromASavedCredentialUnderANameOfItsOwn() throws Exception {
+    McpServerDefinition written = saved("""
+        {"name":"files","transport":"http","url":"https://files.example/mcp",
+         "headers":{"X-Team":"ops"},
+         "credentials":[{"name":"Authorization","credentialId":"cred-1","key":"GITHUB_TOKEN",
+                         "prefix":"Bearer "}]}
+        """);
+
+    assertEquals(Map.of("Authorization", "Bearer tok-0123456789", "X-Team", "ops"), written.headers());
+  }
+
+  @Test
+  void aStdioServerGetsItAsAnEnvironmentVariable() throws Exception {
+    McpServerDefinition written = saved("""
+        {"name":"files","transport":"stdio","command":"npx",
+         "credentials":[{"name":"API_TOKEN","credentialId":"cred-1","key":"GITHUB_TOKEN"}]}
+        """);
+
+    assertEquals(Map.of("API_TOKEN", "tok-0123456789"), written.environment());
+  }
+
+  @Test
+  void aCredentialReferenceThatCannotBeUsedWritesNothing() throws Exception {
+    hostIsConnected(hosts);
+    when(credentials.valueFor("cred-1", "GITHUB_TOKEN")).thenReturn("tok-0123456789");
+    when(credentials.valueFor("ghost", "GITHUB_TOKEN")).thenThrow(new NoSuchElementException("no such credential"));
+    String http = "{\"name\":\"files\",\"transport\":\"http\",\"url\":\"https://f.example\",%s}";
+    String ref = "{\"name\":\"Authorization\",\"credentialId\":\"%s\",\"key\":\"GITHUB_TOKEN\"}";
+
+    // a header name is not case sensitive, so this is the same one twice
+    mvc.perform(post(MCP).contentType(MediaType.APPLICATION_JSON).content(http.formatted(
+            "\"headers\":{\"authorization\":\"x\"},\"credentials\":[" + ref.formatted("cred-1") + "]")))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error").value("Authorization is given more than once"));
+    mvc.perform(post(MCP).contentType(MediaType.APPLICATION_JSON).content(http.formatted(
+            "\"credentials\":[" + ref.formatted("ghost") + "]")))
+        .andExpect(status().isNotFound());
+    mvc.perform(post(MCP).contentType(MediaType.APPLICATION_JSON).content(http.formatted(
+            "\"credentials\":[{\"name\":\"Authorization\",\"credentialId\":\"cred-1\"}]")))
+        .andExpect(status().isBadRequest());
+    // left out of an update, headers mean "keep them", which a new one would quietly undo
+    mvc.perform(put(MCP + "/" + SERVER).contentType(MediaType.APPLICATION_JSON).content(http.formatted(
+            "\"credentials\":[" + ref.formatted("cred-1") + "]")))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error").value(containsString("send `headers` along")));
+
+    verifyNoInteractions(profiles);
   }
 
   @Test
@@ -199,12 +272,14 @@ class AgentMcpControllerTest {
   void testingAServerReportsTheProbeResult() throws Exception {
     hostIsConnected(hosts);
     when(profiles.testMcpServer(HOST, CONTAINER, PROFILE, SERVER))
-        .thenReturn(new McpTestResult(SERVER, "ok", 7, 42L, null, 1_700_000_000_000L));
+        .thenReturn(new McpTestResult(
+            SERVER, "ok", 2, List.of("read", "write"), 42L, null, 1_700_000_000_000L));
 
     mvc.perform(post(MCP + "/" + SERVER + "/test"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.status").value("ok"))
-        .andExpect(jsonPath("$.tools").value(7));
+        .andExpect(jsonPath("$.tools").value(2))
+        .andExpect(jsonPath("$.toolNames[1]").value("write"));
   }
 
   @Test

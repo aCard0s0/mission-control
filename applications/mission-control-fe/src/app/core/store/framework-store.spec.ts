@@ -32,6 +32,12 @@ describe('FrameworkStore', () => {
     expect(frameworks.supports('hermes', 'CRON')).toBe(true);
   });
 
+  it('does not offer an unknown framework what Hermes itself has not got', () => {
+    const { frameworks } = testSlices();
+    expect(frameworks.supports('hermes', 'RUNS')).toBe(false);
+    expect(frameworks.supports('hermes', 'FILES')).toBe(false);
+  });
+
   it('names a framework by its label, and an unknown one by its id', () => {
     const { frameworks } = testSlices();
     frameworks.frameworks.set(FRAMEWORKS);

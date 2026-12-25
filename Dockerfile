@@ -7,7 +7,8 @@ WORKDIR /fe
 COPY applications/mission-control-fe/package.json applications/mission-control-fe/package-lock.json ./
 RUN npm ci
 COPY applications/mission-control-fe/ ./
-RUN npm test -- --watch=false && npx ng build
+# one worker per core, the default, runs a docker VM that also holds running stacks out of memory
+RUN VITEST_MAX_WORKERS=4 npm test -- --watch=false && npx ng build
 
 # ── backend build (bundles the frontend into classpath:/static) ─────────────
 FROM maven:3.9-eclipse-temurin-24 AS be-build
@@ -16,6 +17,10 @@ WORKDIR /srv
 # installing them here is also what lets its dependencies be cached below
 COPY pom.xml ./
 COPY libs ./libs
+# the claude-code library's tests run its scripts for real: they need node (a glibc build, so not
+# fe-build's alpine one) and the agent image's own launcher
+COPY --from=node:24-slim /usr/local/bin/node /usr/local/bin/node
+COPY deploy/claude-code/claude-agent ./deploy/claude-code/claude-agent
 COPY applications/mission-control-server/pom.xml applications/mission-control-server/
 RUN mvn -q -B install -pl libs/agent-framework-api,libs/agent-framework-hermes,libs/agent-framework-openclaw,libs/agent-framework-claude-code -am
 WORKDIR /srv/applications/mission-control-server

@@ -319,3 +319,50 @@ CREATE TABLE IF NOT EXISTS credentials (
   updated_at   INTEGER NOT NULL
 );
 
+
+-- Commands, file changes, agent runs and schedule changes: when, by which door, on what, and how
+-- it ended. `detail` is a name (a program, a path, an id) and never a value. Trimmed on insert by
+-- AuditLog, which is why the id only ever grows.
+CREATE TABLE IF NOT EXISTS audit_log (
+  id      INTEGER PRIMARY KEY AUTOINCREMENT,
+  at      INTEGER NOT NULL,
+  via     TEXT NOT NULL,   -- rest | mcp | schedule
+  target  TEXT,
+  route   TEXT NOT NULL,
+  detail  TEXT,
+  outcome TEXT NOT NULL
+);
+
+
+-- Agents run on time by this server, for a framework that has no scheduler of its own. `spec` is
+-- what was asked for and `cycle` what is being done about it, both JSON: nothing queries inside
+-- them. `cycle` is written before it is acted on, which is what a restart picks up.
+CREATE TABLE IF NOT EXISTS schedules (
+  id           TEXT PRIMARY KEY,
+  host_id      TEXT NOT NULL,
+  container_id TEXT NOT NULL,
+  name         TEXT NOT NULL,
+  spec         TEXT NOT NULL,
+  state        TEXT NOT NULL,   -- active | paused | stopping | ended
+  end_reason   TEXT,            -- repeat | until | stopped | container_gone
+  created_at   INTEGER NOT NULL,
+  ended_at     INTEGER,
+  next_run_at  INTEGER,         -- null while paused, and once no cycle is left to start
+  started      INTEGER NOT NULL DEFAULT 0,
+  done         INTEGER NOT NULL DEFAULT 0,
+  skipped      INTEGER NOT NULL DEFAULT 0,
+  failed       INTEGER NOT NULL DEFAULT 0,
+  cycle        TEXT,
+  results      TEXT NOT NULL
+);
+
+-- What each of them did. The latest 500 of a schedule are kept.
+CREATE TABLE IF NOT EXISTS schedule_events (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  schedule_id TEXT NOT NULL,
+  at          INTEGER NOT NULL,
+  level       TEXT NOT NULL,    -- info | warn | error
+  agent       TEXT,             -- null when it is about the whole schedule
+  msg         TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_schedule_events ON schedule_events (schedule_id, id);

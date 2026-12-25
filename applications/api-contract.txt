@@ -15,12 +15,16 @@ DELETE /api/mcp-servers/retained-resources/vol-1
 DELETE /api/profile-templates/pt-1
 DELETE /api/prompt-groups/pg-1
 DELETE /api/prompts/p-1
+DELETE /api/schedules/s1
 DELETE /api/skill-groups/sg-1
 DELETE /api/skill-guides/g-1
 DELETE /api/skills/s-1
 GET /api/agents/dh-local/c-1/atlas/cron
 GET /api/agents/dh-local/c-1/atlas/integrations
 GET /api/agents/dh-local/c-1/atlas/logs?tail=50
+GET /api/agents/dh-local/c-1/atlas/run-settings
+GET /api/agents/dh-local/c-1/atlas/runs
+GET /api/agents/dh-local/c-1/atlas/runs/r%201
 GET /api/agents/dh-local/c-1/atlas/sessions/sess%201
 GET /api/agents/dh-local/c-1/atlas/sessions?limit=200&offset=0
 GET /api/agents/dh-local/c-1/atlas/setup
@@ -51,6 +55,7 @@ GET /api/profile-templates
 GET /api/prompt-groups
 GET /api/prompts
 GET /api/providers
+GET /api/schedules?hostId=dh-local&containerId=c-1
 GET /api/skill-groups
 GET /api/skill-guides
 GET /api/skills
@@ -67,6 +72,8 @@ POST /api/agents/dh-local/c-1/atlas/mcp
 POST /api/agents/dh-local/c-1/atlas/mcp/browser/sync
 POST /api/agents/dh-local/c-1/atlas/mcp/catalog
 POST /api/agents/dh-local/c-1/atlas/mcp/github/test
+POST /api/agents/dh-local/c-1/atlas/runs
+POST /api/agents/dh-local/c-1/atlas/runs/r1/cancel
 POST /api/agents/dh-local/c-1/atlas/skills
 POST /api/agents/dh-local/c-1/atlas/webhooks
 POST /api/agents/dh-local/c-1/atlas/webhooks/alerts/test
@@ -94,6 +101,11 @@ POST /api/profile-templates/capture
 POST /api/profile-templates/pt-1/deploy
 POST /api/prompt-groups
 POST /api/prompts
+POST /api/schedules/s%201/pause
+POST /api/schedules/s1/resume
+POST /api/schedules/s1/run
+POST /api/schedules/s1/stop
+POST /api/schedules/s1/stop?now=true
 POST /api/skill-groups
 POST /api/skill-guides
 POST /api/skill-guides/g%201/deploy
@@ -104,6 +116,7 @@ PUT /api/agents/dh-local/c-1/atlas/config
 PUT /api/agents/dh-local/c-1/atlas/env
 PUT /api/agents/dh-local/c-1/atlas/mcp/gh
 PUT /api/agents/dh-local/c-1/atlas/mcp/github/enabled
+PUT /api/agents/dh-local/c-1/atlas/run-settings
 PUT /api/agents/dh-local/c-1/atlas/skills/ops
 PUT /api/agents/dh-local/c-1/atlas/skills/ops/content
 PUT /api/agents/dh-local/c-1/atlas/soul

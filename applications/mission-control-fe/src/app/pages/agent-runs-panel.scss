@@ -1,0 +1,39 @@
+// Runs tab. `.panel`, `.btn`, `.input`, `.chip` and `.lock-hint` are global (src/styles.scss).
+.panel + .panel { margin-top: 12px; }
+
+.start { display: flex; flex-direction: column; gap: 10px; padding-bottom: 14px; border-bottom: 1px solid var(--line);
+  .btn { align-self: flex-end; }
+  .lock-hint { margin: 0; }
+}
+
+.run { border-bottom: 1px solid var(--line); &:last-of-type { border-bottom: 0; } }
+
+.run-row { display: flex; align-items: center; gap: 12px; padding: 9px 0; font-size: 11px;
+  mc-status { min-width: 92px; }
+  .prompt { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+
+.linklike { background: none; border: 0; padding: 0; color: var(--cyan); cursor: pointer; font: inherit; &:hover { text-decoration: underline; } }
+
+.run-open { padding: 0 0 12px;
+  .bad { color: var(--red); font-size: 11.5px; }
+  .cap { font-size: 10px; letter-spacing: .08em; }
+  .facts { font-size: 10.5px; margin: 0; overflow-wrap: anywhere; }
+}
+
+.denials { margin: 4px 0 10px; padding-left: 18px; font-size: 11px; color: var(--dim); li { overflow-wrap: anywhere; } b { color: var(--amber); } }
+
+pre.file {
+  margin: 0 0 10px; padding: 14px;
+  background: var(--bg); border: 1px solid var(--line); border-radius: var(--r);
+  font-size: 12px; line-height: 1.6;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+  max-height: 440px; overflow-y: auto;
+}
+
+.settings { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; .lock-hint { grid-column: 1 / -1; margin: 0; } }
+
+@media (max-width: 760px) {
+  .settings { grid-template-columns: 1fr; }
+  .run-row { flex-wrap: wrap; .prompt { flex-basis: 100%; order: 1; } }
+}

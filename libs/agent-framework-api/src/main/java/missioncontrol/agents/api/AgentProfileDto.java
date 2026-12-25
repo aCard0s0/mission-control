@@ -20,7 +20,19 @@ public record AgentProfileDto(
     List<AgentMcpServerDto> mcp,
     List<IntegrationDto> integrations,
     GatewayDto gateway,
-    long lastActive) {
+    long lastActive,
+    /** Null for a framework whose agents have no login of their own, and when it cannot be read. */
+    AgentAuthDto auth) {
+
+  /** A profile of a framework that has no per-agent login to report. */
+  public AgentProfileDto(
+      String id, String containerId, String name, String role, String state, String provider,
+      String model, String apiKeyMasked, String cwd, String soul, String memoryMd,
+      String configYaml, List<SkillDto> skills, List<AgentMcpServerDto> mcp,
+      List<IntegrationDto> integrations, GatewayDto gateway, long lastActive) {
+    this(id, containerId, name, role, state, provider, model, apiKeyMasked, cwd, soul, memoryMd,
+        configYaml, skills, mcp, integrations, gateway, lastActive, null);
+  }
 
   /**
    * The same profile with its MCP entries replaced — what catalog enrichment produces, since the
@@ -34,6 +46,7 @@ public record AgentProfileDto(
   public AgentProfileDto withMcp(List<AgentMcpServerDto> replacement) {
     return new AgentProfileDto(
         id, containerId, name, role, state, provider, model, apiKeyMasked, cwd, soul, memoryMd,
-        configYaml, skills, List.copyOf(replacement), integrations, gateway, lastActive);
+        configYaml, skills, List.copyOf(replacement), integrations, gateway, lastActive,
+        auth);
   }
 }

@@ -37,7 +37,7 @@ constructor, so it holds for both flows.
 the agent inventory, and the webhook code working out which ports the *other* profiles already
 bound (`framework/hermes/ProfileInventory.java:8`).
 
-**Every profile is read through `CatalogLinkOverlay`** (`agents/RoutedProfiles.java:75`), which
+**Every profile is read through `CatalogLinkOverlay`** (`agents/RoutedProfiles.java:110`), which
 lays the dashboard's [MCP catalog links](../mcp/agent-mcp-link.md) over the entries the container
 reports. It sits in `RoutedProfiles` because that is the only door an `AgentProfileDto` leaves a
 framework library through; as a public method on `AgentMcpCatalogService` it was fifteen call sites in six

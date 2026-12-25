@@ -192,6 +192,39 @@ const cases: Record<string, Case> = {
   },
 
   // ── scheduled jobs ─────────────────────────────────────────────────────
+  // ── agents: headless runs ──────────────────────────────────────────────
+  'agents.runs.list': { call: a => a.agents.runs.list(REF), method: 'GET', url: `${AGENT}/runs` },
+  'agents.runs.get': { call: a => a.agents.runs.get(REF, 'r 1'), method: 'GET', url: `${AGENT}/runs/r%201` },
+  'agents.runs.start': {
+    call: a => a.agents.runs.start(REF, { prompt: 'go' }), method: 'POST', url: `${AGENT}/runs`,
+    body: { prompt: 'go' },
+  },
+  'agents.runs.cancel': {
+    call: a => a.agents.runs.cancel(REF, 'r1'), method: 'POST', url: `${AGENT}/runs/r1/cancel`,
+  },
+  'agents.runs.settings': {
+    call: a => a.agents.runs.settings(REF), method: 'GET', url: `${AGENT}/run-settings`,
+  },
+  'agents.runs.saveSettings': {
+    call: a => a.agents.runs.saveSettings(REF, { effort: '', permissionMode: 'plan', allow: ['Read'], deny: [] }),
+    method: 'PUT', url: `${AGENT}/run-settings`,
+    body: { effort: '', permissionMode: 'plan', allow: ['Read'], deny: [] },
+  },
+
+  // ── schedules ──────────────────────────────────────────────────────────
+  'schedules.list': {
+    call: a => a.schedules.list('dh-local', 'c-1'), method: 'GET',
+    url: '/api/schedules?hostId=dh-local&containerId=c-1',
+  },
+  'schedules.pause': { call: a => a.schedules.act('s 1', 'pause'), method: 'POST', url: '/api/schedules/s%201/pause' },
+  'schedules.resume': { call: a => a.schedules.act('s1', 'resume'), method: 'POST', url: '/api/schedules/s1/resume' },
+  'schedules.run': { call: a => a.schedules.act('s1', 'run'), method: 'POST', url: '/api/schedules/s1/run' },
+  'schedules.stop': { call: a => a.schedules.act('s1', 'stop'), method: 'POST', url: '/api/schedules/s1/stop' },
+  'schedules.stopNow': {
+    call: a => a.schedules.act('s1', 'stop-now'), method: 'POST', url: '/api/schedules/s1/stop?now=true',
+  },
+  'schedules.remove': { call: a => a.schedules.remove('s1'), method: 'DELETE', url: '/api/schedules/s1' },
+
   'agents.cron.list': { call: a => a.agents.cron.list(REF), method: 'GET', url: `${AGENT}/cron` },
   'agents.cron.create': {
     call: a => a.agents.cron.create(REF, { name: 'digest', schedule: '0 9 * * *', prompt: 'go' }),

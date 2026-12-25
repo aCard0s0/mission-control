@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import missioncontrol.agents.api.AgentAuthDto;
 import missioncontrol.agents.api.AgentMcpServerDto;
 import missioncontrol.agents.api.AgentProfileDto;
 import missioncontrol.agents.api.ContainerActivityDto;
@@ -46,9 +47,11 @@ class ClaudeCodeProfilesTest {
     container = new LocalContainer(root);
     ClaudeCodeContainer files = new ClaudeCodeContainer(container);
     ClaudeCodeSettings settings = new ClaudeCodeSettings(files);
-    profiles = new ClaudeCodeProfiles(files, settings, new ClaudeCodeSessions(files));
+    profiles = new ClaudeCodeProfiles(files, settings, new ClaudeCodeSessions(files),
+        new ClaudeCodeLogin(files), new ClaudeCodeRuns(files, settings));
     setup = new ClaudeCodeSetup(files, settings);
-    framework = new ClaudeCodeFramework(profiles, setup);
+    framework = new ClaudeCodeFramework(profiles, setup, new ClaudeCodeFiles(files),
+        new ClaudeCodeRuns(files, settings));
     // as the image has it: the directory is there, the agent is not
     Files.createDirectories(container.file("/data/profiles/default"));
     for (List<String> command : framework.bootstrapCommands(List.of("ops"))) {
@@ -231,6 +234,78 @@ class ClaudeCodeProfilesTest {
         () -> profiles.updateSkillContent(HOST, "c1", "ops", "ghost", "x"));
   }
 
+  // ── login ──────────────────────────────────────────────────────────────────
+
+  @Test
+  void aNewAgentSaysItIsSignedOut() {
+    AgentProfileDto created = profiles.create(HOST, spec("new", "anthropic", "", null));
+
+    assertEquals(new AgentAuthDto(false, null, null), created.auth());
+  }
+
+  @Test
+  void aLoginIsReportedWithoutTheAccountBehindIt() throws Exception {
+    container.write("/data/.fake/auth", """
+        {"loggedIn":true,"authMethod":"claude.ai","subscriptionType":"max",
+         "email":"someone@example.com","orgId":"org-1","orgName":"Someone's Organization"}""");
+
+    AgentProfileDto agent = profiles.get(HOST, "c1", "ops");
+
+    assertEquals(new AgentAuthDto(true, "claude.ai", "max"), agent.auth());
+    assertFalse(agent.toString().contains("example.com") || agent.toString().contains("Organization"));
+    assertEquals(agent.auth(), agent.withMcp(List.of()).auth(), "the catalog overlay keeps it");
+  }
+
+  @Test
+  void claudeIsAskedAgainOnlyOnceTheAgentsLoginFilesChange() throws Exception {
+    // the dashboard lists every agent each few seconds, and each question starts Claude Code
+    profiles.list(HOST, "c1");
+    profiles.list(HOST, "c1");
+    assertEquals(2, statusCalls(), "once for each of two agents");
+
+    container.write("/data/.fake/auth", "{\"loggedIn\":true,\"authMethod\":\"claude.ai\"}");
+    container.write(OPS + "/.credentials.json", "{}");
+
+    assertTrue(profiles.get(HOST, "c1", "ops").auth().signedIn());
+    assertEquals(3, statusCalls());
+  }
+
+  @Test
+  void anAnswerThatIsNotAStatusIsUnknownRatherThanSignedOut() throws Exception {
+    container.write("/data/.fake/auth", "{\"error\":\"no\"}");
+
+    assertNull(profiles.get(HOST, "c1", "ops").auth());
+  }
+
+  @Test
+  void aStatusThatNeverComesIsUnknownAndNotAskedForAgainAtOnce() throws Exception {
+    container.write("/data/.fake/auth", "hangs");
+    // a second stands for however many the script allows
+    container.write("/bin/timeout", "#!/bin/sh\nshift; exec perl -e 'alarm 1; exec @ARGV' \"$@\"\n");
+
+    assertEquals(2, profiles.list(HOST, "c1").size());
+    long asked = statusCalls();
+    assertNull(profiles.get(HOST, "c1", "ops").auth());
+
+    assertEquals(asked, statusCalls());
+  }
+
+  @Test
+  void agentsAreListedWithWhatWasLastHeardWhenTheQuestionFails() throws Exception {
+    container.write("/data/.fake/auth", "{\"loggedIn\":true,\"authMethod\":\"claude.ai\"}");
+    assertTrue(profiles.get(HOST, "c1", "ops").auth().signedIn());
+
+    container.failing = "auth status";
+    List<AgentProfileDto> agents = profiles.list(HOST, "c1");
+
+    assertEquals(2, agents.size());
+    assertEquals(1, agents.stream().filter(agent -> agent.auth() != null).count(), "only ops was asked before");
+  }
+
+  private long statusCalls() throws Exception {
+    return container.claude().stream().filter(call -> call.contains("auth")).count();
+  }
+
   // ── MCP servers ────────────────────────────────────────────────────────────
 
   @Test
@@ -238,7 +313,8 @@ class ClaudeCodeProfilesTest {
     profiles.addMcpServer(HOST, "c1", "ops",
         remote("docs", "http://mcp:8000/mcp", Map.of("Authorization", "Bearer t")));
     assertEquals(List.of("mcp", "add-json", "--scope", "user", "docs"),
-        container.claude.getLast().subList(0, 5));
+        container.claude().stream().filter(call -> call.contains("add-json")).findFirst()
+            .orElseThrow().subList(0, 5));
 
     AgentMcpServerDto updated = profiles.updateMcpServer(HOST, "c1", "ops", "docs",
         remote("docs2", "http://mcp:9000/mcp", null)).mcp().getFirst();
@@ -259,10 +335,10 @@ class ClaudeCodeProfilesTest {
   }
 
   @Test
-  void aRefusedUpdatePutsTheOldServerBack() {
+  void aRefusedUpdatePutsTheOldServerBack() throws Exception {
     profiles.addMcpServer(HOST, "c1", "ops",
         remote("docs", "http://good", Map.of("Authorization", "Bearer t")));
-    container.refused = "http://bad";
+    container.write("/data/.fake/refused", "http://bad");
 
     IllegalStateException failure = assertThrows(IllegalStateException.class,
         () -> profiles.updateMcpServer(HOST, "c1", "ops", "docs", remote("docs", "http://bad", null)));
@@ -272,10 +348,10 @@ class ClaudeCodeProfilesTest {
   }
 
   @Test
-  void anMcpWriteThatCannotWorkIsRefusedBeforeAnythingIsRemoved() {
+  void anMcpWriteThatCannotWorkIsRefusedBeforeAnythingIsRemoved() throws Exception {
     profiles.addMcpServer(HOST, "c1", "ops", remote("one", "http://1", null));
     profiles.addMcpServer(HOST, "c1", "ops", remote("two", "http://2", null));
-    int before = container.claude.size();
+    int before = container.claude().size();
 
     assertThrows(ResourceConflictException.class,
         () -> profiles.updateMcpServer(HOST, "c1", "ops", "one", remote("two", "http://3", null)));
@@ -288,26 +364,27 @@ class ClaudeCodeProfilesTest {
     assertThrows(NoSuchElementException.class,
         () -> profiles.removeMcpServer(HOST, "c1", "ops", "three"));
 
-    assertEquals(before, container.claude.size());
+    assertEquals(before, container.claude().size());
     assertEquals(1, profiles.removeMcpServer(HOST, "c1", "ops", "one").mcp().size());
   }
 
   // ── framework ──────────────────────────────────────────────────────────────
 
   @Test
-  void onlyASessionInTheMiddleOfATurnCountsAsWork() {
-    container.agents = "[{\"status\":\"busy\"},{\"status\":\"idle\"}]";
+  void onlyASessionInTheMiddleOfATurnCountsAsWork() throws Exception {
+    container.write("/data/.fake/agents", "[{\"status\":\"busy\"},{\"status\":\"idle\"}]");
     ContainerActivityDto busy = profiles.activity(HOST, "c1");
     assertEquals(2, busy.activeAgents(), "one in each of two agents");
     assertEquals(List.of("default", "ops"), busy.busyProfiles());
 
-    container.agents = "error: unknown option";
+    container.write("/data/.fake/agents", "error: unknown option");
     assertEquals(List.of("default", "ops"), profiles.activity(HOST, "c1").unreadable());
   }
 
   @Test
   void theFrameworkOffersOnlyWhatItDoes() {
-    assertEquals(Set.of(Capability.SKILLS, Capability.MCP, Capability.SESSIONS), framework.capabilities());
+    assertEquals(Set.of(Capability.SKILLS, Capability.MCP, Capability.SESSIONS, Capability.LOGS,
+        Capability.FILES, Capability.RUNS), framework.capabilities());
     assertNull(framework.cron());
     assertNull(framework.webhooks());
     assertEquals(List.of("sh", "-c"), framework.readinessCommand(List.of("ops")).subList(0, 2));

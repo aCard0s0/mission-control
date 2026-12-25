@@ -4,10 +4,10 @@ export type StatusTone = 'ok' | 'warn' | 'crit' | 'idle' | 'info';
 
 const TONE: Record<string, StatusTone> = {
   running: 'ok', active: 'ok', up: 'ok', connected: 'ok', ok: 'ok', open: 'ok',
-  idle: 'warn', degraded: 'warn', warn: 'warn',
-  unhealthy: 'crit', error: 'crit', down: 'crit', fail: 'crit',
+  idle: 'warn', degraded: 'warn', warn: 'warn', stopping: 'warn',
+  unhealthy: 'crit', error: 'crit', down: 'crit', fail: 'crit', timed_out: 'crit',
   stopped: 'idle', dormant: 'idle', off: 'idle', disabled: 'idle', closed: 'idle', disconnected: 'idle',
-  unavailable: 'idle',
+  unavailable: 'idle', cancelled: 'idle', paused: 'idle', ended: 'idle', not_needed: 'idle', 'never ran': 'idle',
   unknown: 'info', checking: 'info', connecting: 'info',
 };
 

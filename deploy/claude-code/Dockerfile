@@ -4,11 +4,12 @@
 #
 # What libs/agent-framework-claude-code relies on, and nothing else: the user `node`, /data owned
 # by it, `claude` and `claude-agent` on PATH, and node itself (the session reader is a node script).
+# poppler-utils is Claude Code's own need: without `pdftoppm` it cannot read a PDF page by page.
 FROM node:24-slim
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-      ca-certificates curl git openssh-client procps tini \
+      ca-certificates curl git openssh-client poppler-utils procps tini \
  && rm -rf /var/lib/apt/lists/*
 
 ARG CLAUDE_CODE_VERSION=latest

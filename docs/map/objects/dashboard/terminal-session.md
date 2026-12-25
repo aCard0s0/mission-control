@@ -40,8 +40,12 @@ pane fitting its box. Deliberately with no expiry.
 
 - Backend treats **every connection as a separate `docker exec`** keyed by WebSocket session id,
   so N concurrent sessions need no server-side change.
-- Binary frames carry raw terminal bytes; a text frame `{"type":"resize",…}` sets the size.
-- Limits — `terminal/TerminalProperties.java:17`: `maxSessions` default **50**,
+- Binary frames carry raw terminal bytes; a text frame `{"type":"resize",…}` sets the size, and
+  `{"type":"keepalive"}` says the pane is still on screen.
+- **A session nobody uses is closed after 30 minutes** (`MC_TERMINAL_IDLE_TIMEOUT`), and any after
+  8 hours. Use is typing, output, or a pane kept in view; a hidden pane sends no keepalive, so it
+  is still collected. The reason is printed in the pane and logged at INFO.
+- Limits — `terminal/TerminalProperties.java:18`: `maxSessions` default **50**,
   `maxSessionsPerClient` default **5** per remote address, enforced by `TerminalSessionLimiter`.
 - Exec user: `mc.terminal.user` / `MC_TERMINAL_USER`, default `hermes` — the same user every
   profile-scoped exec uses, because a root shell writing into `/opt/data` leaves files the agent

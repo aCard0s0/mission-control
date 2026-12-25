@@ -46,6 +46,11 @@ public class ApiExceptionHandler {
     return ApiErrors.error(HttpStatus.NOT_IMPLEMENTED, e.getMessage());
   }
 
+  @ExceptionHandler(RefusedException.class)
+  public ResponseEntity<Map<String, String>> refused(RefusedException e) {
+    return ApiErrors.error(e.status(), e.getMessage());
+  }
+
   @ExceptionHandler(NoSuchElementException.class)
   public ResponseEntity<Map<String, String>> notFound(NoSuchElementException e) {
     return ApiErrors.error(HttpStatus.NOT_FOUND, e.getMessage());

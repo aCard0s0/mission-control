@@ -117,6 +117,30 @@ describe('CredentialsPage', () => {
     expect(chips[1].textContent).toContain('rejected by openai-api (HTTP 401)');
   });
 
+  it('marks a key that was saved as plain text secret without asking for it again', async () => {
+    const store = storeStub([credential('cr-1', 'openai prod', {
+      entries: [
+        entry('OPENAI_API_KEY', { secret: false, value: 'the-key', problem: 'mark it secret' }),
+        entry('OPENAI_BASE_URL', { secret: false, value: 'https://llm.example' }),
+      ],
+    })]);
+    const fixture = render(store);
+
+    // hovering a warned entry must not be another way to read it out
+    expect(el(fixture).querySelector('.vars .chip')?.getAttribute('title')).not.toContain('the-key');
+    press(fixture, 'make secret');
+    await settle(fixture);
+
+    expect(store.credentials.save).toHaveBeenCalledWith({
+      name: 'openai prod',
+      description: 'the production key',
+      entries: [
+        { key: 'OPENAI_API_KEY', value: '', secret: true },
+        { key: 'OPENAI_BASE_URL', value: 'https://llm.example', secret: false },
+      ],
+    }, 'cr-1');
+  });
+
   it('shows a plain entry as informational rather than as a stored secret', () => {
     const fixture = render(storeStub([credential('cr-1', 'telegram ops', {
       entries: [

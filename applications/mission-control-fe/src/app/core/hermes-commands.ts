@@ -181,7 +181,7 @@ export const HERMES_PRESENTATION: ApiPresentation = {
   // `-p` is for named profiles only — `default` lives at /opt/data and is invoked bare
   defaultSession: 'hermes', namedSession: 'hermes -p {name}',
   soulFile: 'SOUL.md', memoryFile: 'MEMORY.md', configFile: 'config.yaml', configEditable: true,
-  providers: [], keyOptional: false,
+  providers: [], keyOptional: false, signIn: null, logs: '/opt/data/logs/gateways/{name}',
 };
 
 /**
@@ -196,6 +196,11 @@ export function agentSessionCommand(
   const command = name === 'default'
     ? framework.defaultSession : framework.namedSession?.replace('{name}', name);
   return command ?? undefined;
+}
+
+/** What signs `name` in, under the same rule: nothing for a name a shell could misread. */
+export function agentSignInCommand(name: string, framework: ApiPresentation): string | undefined {
+  return SAFE_PROFILE.test(name) ? framework.signIn?.replace('{name}', name) : undefined;
 }
 
 /**

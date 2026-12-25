@@ -1,4 +1,4 @@
-import { ApiFramework } from '../core/hermes-api';
+import { ApiFramework, ApiRun, ApiSchedule, ApiScheduleStep } from '../core/hermes-api';
 import { HERMES_PRESENTATION } from '../core/hermes-commands';
 import {
   AgentProfile, CronJob, DockerHost, Gateway, HermesContainer, McpCatalogServer, McpServer,
@@ -41,16 +41,17 @@ export const FRAMEWORKS: ApiFramework[] = [
     capabilities: ['SKILLS', 'MCP', 'LOGS'],
     presentation: {
       ...HERMES_PRESENTATION, defaultSession: null, namedSession: null,
-      configFile: 'openclaw.json', configEditable: false,
+      configFile: 'openclaw.json', configEditable: false, logs: '/tmp/openclaw',
     },
   },
   {
     id: 'claude-code', label: 'Claude Code', image: 'localhost/claude-code', isDefault: false,
-    capabilities: ['SKILLS', 'MCP', 'SESSIONS'],
+    capabilities: ['SKILLS', 'MCP', 'SESSIONS', 'LOGS', 'FILES', 'RUNS', 'CRON'],
     presentation: {
       defaultSession: 'claude-agent default', namedSession: 'claude-agent {name}',
       soulFile: 'CLAUDE.md', memoryFile: 'MEMORY.md', configFile: 'settings.json',
       configEditable: false, providers: ['anthropic'], keyOptional: true,
+      signIn: 'claude-agent {name} auth login', logs: 'headless runs and schedules',
     },
   },
 ];
@@ -83,7 +84,7 @@ export const agent = (id: string, patch: Partial<AgentProfile> = {}): AgentProfi
   provider: 'anthropic', model: 'claude-fable-5', apiKeyMasked: '…key', cwd: '/opt/data',
   soul: '', memoryMd: '', configYaml: '', skills: [], mcp: [], integrations: [],
   gateway: gateway(), sessions: [],
-  msgsToday: 0, tokensToday: 0, errorRate: 0, lastActive: 1, ...patch,
+  msgsToday: 0, tokensToday: 0, errorRate: 0, lastActive: 1, auth: null, ...patch,
 });
 
 /**
@@ -125,4 +126,23 @@ export const cronJob = (id: string, patch: Partial<CronJob> = {}): CronJob => ({
   id, containerId: 'c-1', agentId: 'a-1', name: `job ${id}`, schedule: '0 9 * * *',
   prompt: 'do the thing', deliverTo: 'slack', enabled: true,
   nextRun: 5_000, lastRun: null, lastStatus: 'ok', ...patch,
+});
+
+/** One run that went well, as the backend reports it. */
+export const apiRun = (runId: string, patch: Partial<ApiRun> = {}): ApiRun => ({
+  runId, status: 'ok', createdAt: 1, startedAt: 1_000, endedAt: 61_000, prompt: `prompt ${runId}`,
+  effort: null, permissionMode: null, exitCode: 0, turns: 1, result: null, resultTruncated: false,
+  sessionId: null, denials: [], error: null, ...patch,
+});
+
+export const scheduleStep = (agent: string, patch: Partial<ApiScheduleStep> = {}): ApiScheduleStep => ({
+  agent, prompt: `${agent}'s part`, last: null, ...patch,
+});
+
+/** Two agents, one after the other. */
+export const apiSchedule = (id: string, patch: Partial<ApiSchedule> = {}): ApiSchedule => ({
+  id, hostId: 'dh-local', containerId: 'c-1', name: id, schedule: 'every 30m', repeat: null,
+  until: null, state: 'active', endReason: null, endedAt: null, nextRunAt: 5_000,
+  started: 0, done: 0, skipped: 0, failed: 0, current: null,
+  steps: [scheduleStep('researcher'), scheduleStep('validator')], finalStep: null, ...patch,
 });

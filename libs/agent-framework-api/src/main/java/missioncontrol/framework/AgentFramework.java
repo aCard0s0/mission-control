@@ -61,6 +61,14 @@ public interface AgentFramework {
     return null;
   }
 
+  default AgentFiles files() {
+    return null;
+  }
+
+  default AgentRuns runs() {
+    return null;
+  }
+
   /** What the UI may offer for this framework's agents — see {@link Capability}. */
   Set<Capability> capabilities();
 
@@ -71,6 +79,10 @@ public interface AgentFramework {
   enum Capability {
     SETUP, CRON, WEBHOOKS, SKILLS, MCP, SESSIONS, SESSION_DELETE, PAUSE, LOGS, CLONE,
     /** Side tasks can run on a model of their own — {@link ProfileSpec#auxiliary}. */
-    AUXILIARY_MODEL
+    AUXILIARY_MODEL,
+    /** The folder its agents share can be read and changed — {@link AgentFiles}. */
+    FILES,
+    /** An agent can be given a prompt to work on by itself — {@link AgentRuns}. */
+    RUNS
   }
 }

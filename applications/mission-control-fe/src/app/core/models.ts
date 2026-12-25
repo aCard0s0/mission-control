@@ -274,7 +274,7 @@ export interface CredentialEntry {
   secret: boolean;
   set: boolean;                   // a value is stored
   recoverable: boolean;           // the stored value still decrypts
-  problem?: string | null;        // what a provider said against it; null is "nothing known"
+  problem?: string | null;        // what is wrong with it, if anything is known to be
 }
 
 /**
@@ -415,6 +415,7 @@ export interface McpServer {
   updateAvailable: boolean;
   status: McpStatus;
   tools: number;
+  toolNames?: string[];           // known once tested here
   latencyMs: number | null;
   error?: string | null;
   checkedAt?: number | null;
@@ -647,6 +648,14 @@ export interface AgentProfile {
   tokensToday: number;            // thousands
   errorRate: number;              // percent
   lastActive: number;             // epoch ms
+  auth: AgentAuth | null;         // null: no login of its own, or not known
+}
+
+/** Whether the agent is signed in to its model. */
+export interface AgentAuth {
+  signedIn: boolean;
+  method: string | null;
+  plan: string | null;
 }
 
 /** An API key hermes reads from a profile's `.env`, and whether it is there. Never the

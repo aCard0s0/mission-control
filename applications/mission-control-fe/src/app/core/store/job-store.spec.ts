@@ -311,12 +311,13 @@ describe('JobStore wire tolerance', () => {
       job('a', { lastStatus: 'ok' }),
       job('b', { lastStatus: 'fail' }),
       job('c', { lastStatus: 'skipped' as never }),
+      job('d', { lastStatus: 'timed_out' }),
     ]));
     const { jobs } = await loaded({ list }, ['atlas']);
 
     await jobs.refresh();
 
-    expect(jobs.jobs().map(j => j.lastStatus)).toEqual(['ok', 'fail', null]);
+    expect(jobs.jobs().map(j => j.lastStatus)).toEqual(['ok', 'fail', null, 'fail']);
   });
 
   it('sends only the fields an edit actually filled in', async () => {

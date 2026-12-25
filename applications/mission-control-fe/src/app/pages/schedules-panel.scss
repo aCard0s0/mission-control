@@ -1,0 +1,23 @@
+// `.panel`, `.btn`, `.chip` and `.lock-hint` are global (src/styles.scss).
+:host { display: block; margin-top: 12px; }
+
+.schedule { padding: 12px 0; border-bottom: 1px solid var(--line); &:first-child { padding-top: 0; } }
+
+.line { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; row-gap: 6px;
+  .name { font-weight: 600; font-size: 12.5px; }
+  .spacer { flex: 1; }
+}
+
+.meta { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 10px; margin: 6px 0; }
+
+.steps { margin: 0; padding-left: 22px; font-size: 11px; color: var(--faint);
+  li { padding: 3px 0; }
+  summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; cursor: pointer; color: var(--text); mc-status { min-width: 92px; } }
+  p { margin: 6px 0; overflow-wrap: anywhere; }
+  .bad { color: var(--red); }
+  pre {
+    margin: 0 0 8px; padding: 10px;
+    background: var(--bg); border: 1px solid var(--line); border-radius: var(--r); color: var(--dim);
+    white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; overflow-y: auto;
+  }
+}

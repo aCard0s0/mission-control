@@ -14,6 +14,7 @@ final class ClaudeCodePaths {
 
   static final String DATA_DIR = "/data";
   static final String PROFILES_DIR = DATA_DIR + "/profiles";
+  static final String WORKSPACE_DIR = DATA_DIR + "/workspace";
   static final String DEFAULT_PROFILE = "default";
 
   private static final Pattern NAME = Pattern.compile(ProfileSpec.NAME_PATTERN);
@@ -41,6 +42,9 @@ final class ClaudeCodePaths {
   static String memoryDir(String configDir) { return configDir + "/memory"; }
 
   static String memory(String configDir) { return memoryDir(configDir) + "/MEMORY.md"; }
+
+  /** Claude Code's own login. Never read here, only watched for a change. */
+  static String credentials(String configDir) { return configDir + "/.credentials.json"; }
 
   static String apiKey(String configDir) { return configDir + "/.api-key"; }
 

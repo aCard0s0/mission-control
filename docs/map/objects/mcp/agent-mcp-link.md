@@ -27,7 +27,7 @@ the entry's current one (`agents/CatalogLinkOverlay.java:76`). If the catalog en
 the profile is out of date and the page can say so.
 
 **That read path is the profile read itself.** `CatalogLinkOverlay` is applied in
-`RoutedProfiles` (`agents/RoutedProfiles.java:75`), the one door an `AgentProfileDto` leaves a
+`RoutedProfiles` (`agents/RoutedProfiles.java:110`), the one door an `AgentProfileDto` leaves a
 framework library through — so there is no such thing as a profile without its links. It was a
 public method each controller called for itself, which is how a group deploy came to answer with
 one that had none.

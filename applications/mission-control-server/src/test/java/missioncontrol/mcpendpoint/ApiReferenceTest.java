@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -196,6 +197,36 @@ class ApiReferenceTest {
     routes.add("GET /api/late");
 
     assertTrue(reference.lookup("late").contains("GET /api/late"));
+  }
+
+  @Test
+  void aSectionTitledWithTheWordsComesBeforeOnesThatOnlyMentionThem() {
+    // the answer is cut at a cap, and "write file" is mentioned all over the document
+    ApiReference reference = new ApiReference("""
+        # API
+        ## Hosts
+        write a file here
+        ## File rules
+        write them down
+        ## Write a file
+        the route
+        """, List::of);
+
+    String found = reference.lookup("write file");
+
+    assertTrue(found.indexOf("## Write a file") < found.indexOf("## File rules"), found);
+    assertTrue(found.indexOf("## File rules") < found.indexOf("## Hosts"), found);
+  }
+
+  @Test
+  void everydayWordsFindTheRouteForThem() {
+    ApiReference reference = ApiReference.bundled(List::of);
+    Map.of("write file", "/files/content", "exec", "/exec`", "run command", "/exec`",
+        "audit", "/api/audit", "run agent", "/runs`", "schedule", "/api/schedules`",
+        "sign in", "auth login", "run settings", "/run-settings`").forEach((words, route) -> {
+      String first = reference.lookup(words).split("\n## ", 3)[0];
+      assertTrue(first.contains(route), words + " → " + first.lines().findFirst().orElse(""));
+    });
   }
 
   @Test

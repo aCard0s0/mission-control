@@ -142,6 +142,12 @@ class ApiContractTest {
     // scheduled jobs
     CONTRACT.put("ApiCronJob", CronJobDto.class);
     CONTRACT.put("ApiCronJobs", CronJobsDto.class);
+    // headless runs, and the schedules made of them
+    CONTRACT.put("ApiRun", missioncontrol.agents.api.RunDto.class);
+    CONTRACT.put("ApiRunDenial", missioncontrol.agents.api.RunDto.Denial.class);
+    CONTRACT.put("ApiRunSettings", missioncontrol.agents.api.RunSettingsDto.class);
+    CONTRACT.put("ApiSchedule", missioncontrol.schedules.ScheduleDto.class);
+    CONTRACT.put("ApiScheduleCurrent", missioncontrol.schedules.ScheduleDto.Current.class);
     // webhooks
     CONTRACT.put("ApiWebhookSubscription", WebhookSubscriptionDto.class);
     CONTRACT.put("ApiWebhookPlatform", WebhookPlatformDto.class);
@@ -209,6 +215,10 @@ class ApiContractTest {
       // digest is read now — it is the only evidence a floating tag has moved
       "ApiImageTag", Set.of("lastUpdated", "sizeBytes"),
       "ApiImageTags", Set.of("registryCheckedAt"),
+      // for a caller that started the run with options of its own, which the dashboard does not
+      "ApiRun", Set.of("model", "timeoutSeconds", "allowedTools", "disallowedTools"),
+      // the same events are lines of the agents' logs, which is where the dashboard shows them
+      "ApiSchedule", Set.of("createdAt", "events"),
       // sourceServerId is request-only (the frontend extends TemplateMcp locally to send it,
       // and strips it again); environment/headers are the redacted key lists of a captured
       // snapshot, which the template editor does not surface yet

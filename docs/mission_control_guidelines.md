@@ -9,6 +9,12 @@
 
 Mission Control is a thin visualization and configuration layer on top of existing Hermes Agent capabilities. It is **not** a new agent runtime, scheduler, memory engine, chat engine, or orchestration platform — Hermes already provides all of those.
 
+> **Amended for frameworks that lack one of them.** The rule is not to build a second one, so it
+> holds only where there is a first. Claude Code has no scheduler, so Mission Control runs its
+> agents on time itself ([schedules](api.md#schedules--run-agents-on-time-one-after-the-other)): when, in
+> which order, and when it ends. It does not decide what an agent does, pass anything between
+> agents, or retry. Hermes keeps its own jobs, and Mission Control fires none of them.
+
 The dashboard exists to answer three questions fast:
 
 1. **What is deployed?** — Which Hermes containers are running, and which profiles/agents live inside each one.

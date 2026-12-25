@@ -12,7 +12,7 @@ class FakeSocket {
   binaryType = '';
   onopen: (() => void) | null = null;
   onmessage: ((e: { data: unknown }) => void) | null = null;
-  onclose: (() => void) | null = null;
+  onclose: ((e: { reason: string }) => void) | null = null;
   readonly sent: string[] = [];
 
   constructor(readonly url: string, readonly protocols: string[] = []) {
@@ -23,9 +23,9 @@ class FakeSocket {
     this.sent.push(typeof data === 'string' ? data : new TextDecoder().decode(data as Uint8Array));
   }
 
-  close(): void {
+  close(_code?: number, reason = ''): void {
     this.readyState = 3;
-    this.onclose?.();
+    this.onclose?.({ reason });
   }
 
   /** Pretend the container wrote a shell prompt back. */
@@ -316,6 +316,25 @@ describe('TerminalSession identity and wiring', () => {
     expect(stale.sent).toEqual([]);
   });
 
+  it('tells the server a pane on screen is in use, and says nothing for a hidden one', () => {
+    const s = new TerminalSession(target(), socketUrl);
+    s.connect();
+    const ws = FakeSocket.last!;
+    ws.onopen!();
+
+    vi.advanceTimersByTime(60_000);
+    expect(ws.sent).toEqual([]);   // behind another tab: the idle limit is meant for it
+
+    s.setVisible(true);
+    ws.sent.length = 0;
+    vi.advanceTimersByTime(120_000);
+    expect(ws.sent).toEqual(['{"type":"keepalive"}', '{"type":"keepalive"}']);
+
+    ws.close();
+    vi.advanceTimersByTime(120_000);
+    expect(ws.sent).toHaveLength(2);
+  });
+
   it('releases the exec when the tab is closed or disposed', () => {
     const session = new TerminalSession(target(), socketUrl);
     session.connect();
@@ -379,6 +398,16 @@ describe('TerminalSession resize reporting', () => {
   });
 
   afterEach(() => vi.unstubAllGlobals());
+
+  it('says why the server closed the session', () => {
+    const s = new TerminalSession(target(), socketUrl);
+    s.ensureTerm();
+    const written = vi.spyOn(Terminal.prototype, 'write');
+    s.connect();
+    FakeSocket.last!.close(1001, 'terminal idle');
+
+    expect(written).toHaveBeenLastCalledWith(expect.stringContaining('session closed: not used for a while'));
+  });
 
   /** The size frames sent so far, parsed. */
   const resizes = (ws: FakeSocket) =>

@@ -10,6 +10,9 @@ import jakarta.validation.constraints.Size;
  * stored one, which is how the editor says "unchanged" — it never receives ciphertext to send
  * back.
  *
+ * <p>{@code secret} left out means "decide for me": see {@code SecretsAtRest.settle}. Both the
+ * flag and the value of an entry already stored may be left out, which is how one is kept.
+ *
  * <p>There is no {@code clear} flag. The editor submits the whole entry list, so an entry it
  * left out is one it removed. {@code mcp/ConfigValueInput} needs the flag because its form
  * keeps emptied rows on screen; this one does not.
@@ -17,5 +20,5 @@ import jakarta.validation.constraints.Size;
 public record CredentialEntryInput(
     @NotBlank @Pattern(regexp = EnvEntry.KEY_PATTERN, message = "invalid env key") String key,
     @Size(max = 8192) String value,
-    boolean secret) {
+    Boolean secret) {
 }

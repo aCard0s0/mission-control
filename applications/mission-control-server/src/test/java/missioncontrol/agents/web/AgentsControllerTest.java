@@ -20,6 +20,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import missioncontrol.schedules.ScheduleEngine;
 import missioncontrol.agents.AgentLifecycle;
 import missioncontrol.credentials.CredentialService;
 import missioncontrol.framework.AgentProfiles;
@@ -43,6 +44,7 @@ class AgentsControllerTest {
   private ProfileTemplateService templates;
   private AgentLifecycle lifecycle;
   private CredentialService credentials;
+  private ScheduleEngine schedules;
   private MockMvc mvc;
 
   @BeforeEach
@@ -52,10 +54,11 @@ class AgentsControllerTest {
     templates = mock(ProfileTemplateService.class);
     lifecycle = mock(AgentLifecycle.class);
     credentials = mock(CredentialService.class);
+    schedules = mock(ScheduleEngine.class);
 
     mvc = MockMvcBuilders
         .standaloneSetup(new AgentsController(
-            profiles, templates, lifecycle, hosts, credentials))
+            profiles, templates, lifecycle, hosts, credentials, schedules))
         .setControllerAdvice(new ApiExceptionHandler())
         .build();
   }

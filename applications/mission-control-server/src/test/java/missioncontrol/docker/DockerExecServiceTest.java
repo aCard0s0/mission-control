@@ -223,6 +223,37 @@ class DockerExecServiceTest {
     assertTrue(failure.getCause().getMessage().contains("sk-ant-secret-value"));
   }
 
+  private static DockerExecService.Captured capture(DockerClients clients, Duration limit, byte[] stdin) {
+    return new DockerExecService(clients).capture(HOST, "cid", "node", List.of("make"), "/work", stdin, limit);
+  }
+
+  @Test
+  void whatACommandPrintsIsKeptUpToALimitAndCutBetweenTwoCharacters() {
+    DockerExecService.Captured all = capture(stubbedClients(3, frame(StreamType.STDOUT, "out"),
+        frame(StreamType.STDERR, "err")), Duration.ofSeconds(60), null);
+    assertEquals(new DockerExecService.Captured(3, "out", "err", false, false, all.durationMs()), all);
+    verify(create).withWorkingDir("/work");
+    verify(create).withUser("node");
+
+    // one byte, then two for each character: the limit falls in the middle of one
+    DockerExecService.Captured cut = capture(stubbedClients(0, frame(StreamType.STDOUT, "x"),
+        frame(StreamType.STDOUT, "é".repeat(20_000)), frame(StreamType.STDOUT, "more")), Duration.ofSeconds(60), null);
+    assertTrue(cut.truncated());
+    assertEquals("x" + "é".repeat(16_383), cut.stdout());
+  }
+
+  @Test
+  void only124AfterTheWholeWaitIsATimeout() {
+    assertFalse(capture(stubbedClients(124), Duration.ofSeconds(60), null).timedOut(), "its own exit code");
+    assertTrue(capture(stubbedClients(124), Duration.ZERO, null).timedOut());
+    assertTrue(capture(stubbedClients(137), Duration.ZERO, null).timedOut());
+    assertFalse(capture(stubbedClients(1), Duration.ZERO, null).timedOut());
+
+    DockerExecService.Captured unknown = capture(stubbedClients(null), Duration.ofSeconds(60), "in".getBytes());
+    assertNotEquals(0, unknown.exitCode());
+    verify(start).withStdIn(any());
+  }
+
   private ExecCreateCmd create;
   private ExecStartCmd start;
   private InspectExecCmd inspect;

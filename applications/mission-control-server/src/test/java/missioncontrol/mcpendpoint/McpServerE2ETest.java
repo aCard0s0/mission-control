@@ -136,6 +136,24 @@ class McpServerE2ETest {
   }
 
   @Test
+  void aKeySavedAsPlainTextIsNotHandedToAnAgent() throws Exception {
+    client.initialize();
+    String key = "sk-" + "x1".repeat(20);
+    McpSchema.CallToolResult created = apiCall(Map.of("method", "POST", "path", "/api/credentials",
+        "body", Map.of("name", "mcp-e2e-" + System.nanoTime(),
+            "entries", List.of(Map.of("key", "OPENAI_API_KEY", "value", key, "secret", false)))));
+    String id = JSON.readTree(bodyOf(created)).path("id").asText();
+    try {
+      // a stored flag saying "not a secret" once let a whole key out through this very call
+      McpSchema.CallToolResult listed = apiCall(Map.of("method", "GET", "path", "/api/credentials"));
+      assertTrue(bodyOf(listed).contains(id), text(listed));
+      assertFalse(text(listed).contains(key) || text(created).contains(key), "the key was returned");
+    } finally {
+      apiCall(Map.of("method", "DELETE", "path", "/api/credentials/" + id));
+    }
+  }
+
+  @Test
   void theRouteThatServesAWebhookSecretIsRefusedWhereverItIsMapped() {
     client.initialize();
     // the gateway refuses by path, so the path is taken from the handler: renaming the route
@@ -279,6 +297,15 @@ class McpServerE2ETest {
             Map.of("method", "POST", "path", "/api/prompts", "body", Map.of("title", "t", "body", "b"))));
         assertTrue(Boolean.TRUE.equals(post.isError()), text(post));
         assertTrue(text(post).contains("read-only"), text(post));
+        for (Map.Entry<String, String> run : Map.of(
+            "/api/containers/h/c/exec", "POST", "/api/containers/h/c/files/content", "PUT",
+            "/api/containers/h/c/files", "DELETE", "/api/agents/h/c/a/runs", "POST",
+            "/api/agents/h/c/a/run-settings", "PUT", "/api/schedules", "POST",
+            "/api/schedules/s/run", "POST", "/api/schedules/s", "DELETE").entrySet()) {
+          McpSchema.CallToolResult refused = readClient.callTool(new McpSchema.CallToolRequest("api_call",
+              Map.of("method", run.getValue(), "path", run.getKey(), "body", Map.of())));
+          assertTrue(text(refused).contains("read-only"), run + " → " + text(refused));
+        }
 
         McpSchema.CallToolResult get = readClient.callTool(new McpSchema.CallToolRequest("api_call",
             Map.of("method", "GET", "path", "/api/prompts")));

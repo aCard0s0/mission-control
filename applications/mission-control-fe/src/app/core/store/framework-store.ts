@@ -3,13 +3,16 @@ import { ApiFramework, ApiPresentation, FrameworkCapability } from '../hermes-ap
 import { HERMES_PRESENTATION } from '../hermes-commands';
 import { StoreContext } from './store-context';
 
+/** What Hermes does not do, and so what a framework this list does not carry is not offered. */
+const NOT_HERMES: FrameworkCapability[] = ['FILES', 'RUNS'];
+
 /**
  * The agent frameworks the server manages, and what each can be asked to do.
  *
  * Read once: the list is fixed for the life of the server process. Until it lands — and
  * against a backend too old to serve it — the list is empty, every framework id is unknown,
- * and an unknown framework {@link supports} everything, which is exactly the dashboard as it
- * was when Hermes was the only one.
+ * and an unknown framework {@link supports} all that Hermes does, which is exactly the
+ * dashboard as it was when Hermes was the only one.
  */
 @Injectable({ providedIn: 'root' })
 export class FrameworkStore {
@@ -40,7 +43,7 @@ export class FrameworkStore {
   /** Whether `capability` is worth offering on a container of framework `id`. */
   supports(id: string | null | undefined, capability: FrameworkCapability): boolean {
     const framework = this.frameworks().find(f => f.id === id);
-    return !framework || framework.capabilities.includes(capability);
+    return framework ? framework.capabilities.includes(capability) : !NOT_HERMES.includes(capability);
   }
 
   /** How framework `id` names its files and opens a session; Hermes' way for an unknown one. */

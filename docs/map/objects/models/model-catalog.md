@@ -36,7 +36,7 @@ to record that only two of them were named in the declarations, which is no long
 
 All three are now named on both sides: the record comment lists them
 (`models/ModelCatalogDto.java:9`) and the frontend union is `'catalog' \| 'config' \| 'live'`
-(`core/api/api-types.ts:552`), with no trailing `\| string` left to let an unnamed value
+(`core/api/api-types.ts:557`), with no trailing `\| string` left to let an unnamed value
 type-check. [docs/api.md](../../../api.md) had it right throughout.
 
 The frontend carries it through as `ModelCatalog` (`core/models.ts`) and shows it as a hint on

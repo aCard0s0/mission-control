@@ -72,6 +72,7 @@ export function toAgentProfile(api: ApiAgentProfile): AgentProfile {
     tokensToday: 0,
     errorRate: 0,
     lastActive: api.lastActive,
+    auth: api.auth ?? null,
   };
 }
 
