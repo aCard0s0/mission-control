@@ -727,11 +727,11 @@ Guards on `api_call`, whatever the mode:
 method refused by the tool — or `off`, where `/mcp` answers 404 as if it did not exist.
 
 ```bash
-claude mcp add --transport http mission-control http://localhost:8080/mcp \
+claude mcp add --transport http mission-control http://localhost:8480/mcp \
   --header "Authorization: Bearer $(./mc token)"
 
 curl -s -H "Authorization: Bearer $(./mc token)" -H 'Content-Type: application/json' \
-  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' http://localhost:8080/mcp
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' http://localhost:8480/mcp
 ```
 
 **Whoever holds the token already owns the host**, because `POST /api/containers` mounts and

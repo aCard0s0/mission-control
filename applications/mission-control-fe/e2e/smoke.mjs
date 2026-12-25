@@ -6,7 +6,7 @@
 // page itself would show a person: a console error, a failed request, horizontal overflow, a
 // button with no name, a header outside the vocabulary in docs/mission_control_guidelines.md.
 //
-//   BASE=http://localhost:8080 MC_AUTH_TOKEN=$(./mc token) npm run e2e:smoke
+//   BASE=http://localhost:8480 MC_AUTH_TOKEN=$(./mc token) npm run e2e:smoke
 //
 // Read-only. It opens nothing that writes, so it is safe against a live deployment too.
 import { chromium } from 'playwright';
