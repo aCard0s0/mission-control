@@ -9,11 +9,13 @@ import { defineConfig } from 'vitest/config';
  * twelve-tab limit with a real xterm behind each one — and on CI hardware those
  * pass the 5s default while still being correct. Raising the ceiling stops a
  * slow machine reporting them as failures; it weakens no assertion, and a test
- * that genuinely hangs still fails, just later.
+ * that genuinely hangs still fails, just later. Two minutes because the image
+ * build runs them too, in a Docker VM shared with running stacks, where a test
+ * that takes 3s on the host has gone past 30.
  */
 export default defineConfig({
   test: {
-    testTimeout: 30_000,
-    hookTimeout: 30_000,
+    testTimeout: 120_000,
+    hookTimeout: 120_000,
   },
 });
