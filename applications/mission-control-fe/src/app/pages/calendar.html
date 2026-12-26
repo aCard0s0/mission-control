@@ -114,13 +114,23 @@
           <div class="job-line">
             <mc-status [status]="j.enabled ? (j.lastStatus === 'fail' ? 'fail' : 'ok') : 'off'" label=" " />
             <span class="mono name">{{ j.name }}</span>
-            <span class="chip info mono">{{ until(j.nextRun) }}</span>
+            @if (j.endReason) {
+              <span class="chip off mono">ended ({{ j.endReason }})</span>
+            } @else if (j.stopping) {
+              <span class="chip off mono">stopping</span>
+            } @else {
+              <span class="chip info mono">{{ until(j.nextRun) }}</span>
+            }
             <span class="spacer"></span>
-            <button class="btn sm ghost" (click)="jobs.toggle(j.id)">{{ j.enabled ? 'pause' : 'resume' }}</button>
-            <button class="btn sm ghost" title="run on the next scheduler tick"
-                    (click)="runNow(j)">run now</button>
-            <button class="btn sm ghost" (click)="startEdit(j)">edit</button>
-            <button class="btn sm danger ghost" (click)="jobs.remove(j.id)">delete</button>
+            @if (!j.endReason && !j.stopping) {
+              <button class="btn sm ghost" (click)="jobs.toggle(j.id)">{{ j.enabled ? 'pause' : 'resume' }}</button>
+              <button class="btn sm ghost" title="run on the next scheduler tick"
+                      (click)="runNow(j)">run now</button>
+              <button class="btn sm ghost" (click)="startEdit(j)">edit</button>
+            }
+            @if (!j.stopping) {
+              <button class="btn sm danger ghost" (click)="jobs.remove(j.id)">delete</button>
+            }
           </div>
           <div class="job-meta mono faint">
             <span>{{ j.schedule }}</span>

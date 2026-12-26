@@ -21,7 +21,8 @@
   cursor: pointer;
   user-select: none;
   .chev { color: var(--term-acc); }
-  .faint { color: var(--term-faint); letter-spacing: .04em; }
+  .faint, .where { color: var(--term-faint); letter-spacing: .04em; }
+  .elsewhere { color: var(--amber); letter-spacing: .04em; }
   .status { color: var(--term-faint); letter-spacing: .04em; &.on { color: var(--term-acc); } }
   .spacer { flex: 1; }
   // sized as real targets, not decorations: these are pressed mid-task, often on a

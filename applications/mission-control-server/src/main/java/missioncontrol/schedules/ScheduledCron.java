@@ -45,11 +45,11 @@ public class ScheduledCron implements AgentCron {
     boolean active = schedule.state() == State.active;
     return new CronJobDto(schedule.id(), schedule.name(), step.step().prompt(), schedule.schedule(),
         Timing.parse(schedule.schedule()).kind(), "local", active,
-        schedule.current() != null ? "running" : active ? "scheduled"
+        schedule.state() == State.stopping ? "stopping" : schedule.current() != null ? "running" : active ? "scheduled"
             : schedule.state() == State.paused ? "paused" : "done",
         schedule.repeat(), schedule.started(), schedule.createdAt(), schedule.nextRunAt(),
         last == null ? null : last.at(), last == null ? null : last.status(),
-        last == null ? null : last.error(), List.of());
+        last == null ? null : last.error(), List.of(), schedule.endReason());
   }
 
   private static void refuse(String deliver, List<String> skills) {

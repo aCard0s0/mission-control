@@ -76,6 +76,15 @@ describe('AgentsPage roster', () => {
     expect(el(fixture).querySelectorAll('.card-wrap').length).toBe(0);
   });
 
+  it('names the Hermes commands only for a Hermes container', () => {
+    const { fixture, store } = render(storeStub([]));
+    expect(el(fixture).textContent).toContain('hermes profile create');
+
+    store.containers.selected.set({ ...container, framework: 'claude-code' });
+    fixture.detectChanges();
+    expect(el(fixture).textContent).not.toContain('hermes profile');
+  });
+
   it('opens a shell on the agent\'s own session, in the container it runs in', () => {
     const a = agent('atlas');
     const { fixture, store } = render(storeStub([a]));

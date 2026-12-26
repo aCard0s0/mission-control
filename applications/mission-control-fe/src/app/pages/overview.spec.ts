@@ -229,10 +229,12 @@ describe('OverviewPage scheduled jobs', () => {
       job('j-1', { enabled: true, nextRun: 5_000 }),
       job('j-2', { enabled: true, nextRun: 3_000, name: 'job j-2' }),
       job('j-3', { enabled: false }),
+      job('j-4', { enabled: false, endReason: 'repeat' }),
     ] }));
 
     expect(text(fixture)).toContain('2 enabled');
     expect(text(fixture)).toContain('1 paused');
+    expect(text(fixture)).toContain('1 ended');
     expect(el(fixture).querySelector('.next-job')!.textContent).toContain('job j-2');
   });
 
@@ -374,6 +376,12 @@ describe('OverviewPage stopped container', () => {
 
     expect(text(fixture)).toContain('Container is stopped');
     expect(text(fixture)).toContain('start hermes-prod');
+  });
+
+  it('names the Hermes command only for a Hermes container', () => {
+    expect(text(render(storeStub({ container: stopped() })).fixture)).toContain('hermes gateway start');
+    const other = { ...stopped(), framework: 'claude-code' };
+    expect(text(render(storeStub({ container: other })).fixture)).not.toContain('hermes gateway');
   });
 
   it('starts it, and says so while the daemon works', () => {

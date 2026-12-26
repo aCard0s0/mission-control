@@ -155,7 +155,7 @@ export class OverviewPage {
   protected readonly jobStats = computed(() => {
     const js = this.jobs.forSelectedContainer();
     const next = js.filter(j => j.enabled).sort((a, b) => a.nextRun - b.nextRun)[0] ?? null;
-    return { total: js.length, enabled: js.filter(j => j.enabled).length, failed: js.filter(j => j.lastStatus === 'fail').length, next };
+    return { ended: js.filter(j => j.endReason).length, paused: js.filter(j => !j.enabled && !j.endReason && !j.stopping).length, enabled: js.filter(j => j.enabled).length, failed: js.filter(j => j.lastStatus === 'fail').length, next };
   });
 
   protected readonly mcpStats = computed(() => {

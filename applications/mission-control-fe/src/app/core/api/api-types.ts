@@ -704,6 +704,8 @@ export interface ApiCronJob {
   lastStatus: string | null;
   lastError: string | null;
   skills: string[];
+  /** Why a job Mission Control runs is over; null while it is not, and for hermes. */
+  endReason: string | null;
 }
 
 /** A profile's schedule, and whether the gateway that fires it is up. */

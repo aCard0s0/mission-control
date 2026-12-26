@@ -18,6 +18,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import org.springframework.stereotype.Service;
@@ -34,14 +35,17 @@ public class DockerExecService implements ContainerExec {
   private static final int KILLED = 137;
 
   /**
-   * {@code $1} is the grace, {@code $2} the limit, the rest the command. {@code timeout} leads the
+   * {@code $1} is the grace, {@code $2} the limit, {@code $3} the folder to run in or empty,
+   * {@code $4} what to answer when there is no such folder, the rest the command. The folder is
+   * entered here and not by the daemon, which reports a missing one like a missing program. {@code timeout} leads the
    * group everything runs in, and is done as soon as the command itself is: a child that ignored
    * the TERM would outlive both. So once it reports a timeout, what is left of the group gets the
    * same grace and then no choice. The detour over descriptor 3 is for {@code &}, which would
    * otherwise give the command an empty input.
    */
   private static final String CAPTURE = """
-      grace="$1"; limit="$2"; shift 2
+      grace="$1"; limit="$2"; cwd="$3"; nowhere="$4"; shift 4
+      if [ -n "$cwd" ]; then cd -- "$cwd" 2>/dev/null || { printf %s "$nowhere"; exit 1; }; fi
       exec 3<&0
       timeout -k "$grace" "$limit" "$@" <&3 3<&- &
       group=$!
@@ -106,7 +110,7 @@ public class DockerExecService implements ContainerExec {
       byte[] stdin) {
     ByteArrayOutputStream stdout = new ByteArrayOutputStream();
     ByteArrayOutputStream stderr = new ByteArrayOutputStream();
-    Ended ended = attach(host, containerId, user, null, boundedInContainer(command, timeout),
+    Ended ended = attach(host, containerId, user, boundedInContainer(command, timeout),
         operation, sensitive, timeout, stdin, stdout::writeBytes, stderr::writeBytes);
     if (!ended.finished()) {
       throw new UpstreamUnavailableException(operation + " timed out after "
@@ -143,14 +147,22 @@ public class DockerExecService implements ContainerExec {
    * timeout is an answer, with what was printed until then. {@code stdin} is closed after the
    * last byte, unlike in {@link #runAsUser}, because this command was not written for that.
    *
+   * @throws IllegalArgumentException when {@code cwd} is no folder the user can enter
+   *
    * <p>ponytail: what is killed at the limit is the process group. A command that puts a child in
    * a session of its own ({@code setsid}) leaves that child running; a cgroup per exec would
    * catch it, and the daemon offers none.
    */
   public Captured capture(DockerHostRef host, String containerId, String user, List<String> command,
       String cwd, byte[] stdin, Duration limit) {
+    if (cwd != null && !cwd.startsWith("/")) {
+      throw new IllegalArgumentException("cwd must be an absolute path: " + cwd);
+    }
+    // new each time, so that no command can have printed it by chance
+    String nowhere = "no such folder " + UUID.randomUUID();
     List<String> argv = new ArrayList<>(List.of("sh", "-c", CAPTURE, "_",
-        String.valueOf(KILL_GRACE_SECONDS), String.valueOf(limit.toSeconds())));
+        String.valueOf(KILL_GRACE_SECONDS), String.valueOf(limit.toSeconds()),
+        cwd == null ? "" : cwd, nowhere));
     if (stdin != null) {
       argv.addAll(List.of("sh", "-c", "n=$1; shift; head -c \"$n\" | \"$@\"", "_",
           String.valueOf(stdin.length)));
@@ -159,9 +171,12 @@ public class DockerExecService implements ContainerExec {
     CappedText stdout = new CappedText();
     CappedText stderr = new CappedText();
     long start = System.nanoTime();
-    Ended ended = attach(host, containerId, user, cwd, argv.toArray(new String[0]), "command", true,
+    Ended ended = attach(host, containerId, user, argv.toArray(new String[0]), "command", true,
         limit.plusSeconds(3 * KILL_GRACE_SECONDS), stdin, stdout::add, stderr::add);
     long tookMs = (System.nanoTime() - start) / 1_000_000;
+    if (stdout.text().equals(nowhere)) {
+      throw new IllegalArgumentException("cwd is not a folder that " + user + " can enter: " + cwd);
+    }
     int exitCode = ended.exitCode() == null ? EXIT_STATUS_UNAVAILABLE : ended.exitCode();
     // 124 and 137 are what `timeout` answers with, and what any command may: only the clock tells
     boolean timedOut = !ended.finished()
@@ -198,7 +213,7 @@ public class DockerExecService implements ContainerExec {
 
   /** One exec, attached until it ends or {@code wait} does. Failures of the daemon are translated
    *  here; what an exit code means is the caller's. */
-  private Ended attach(DockerHostRef host, String containerId, String user, String cwd,
+  private Ended attach(DockerHostRef host, String containerId, String user,
       String[] argv, String operation, boolean sensitive, Duration wait, byte[] stdin,
       Consumer<byte[]> stdout, Consumer<byte[]> stderr) {
     // streaming: an exec attach is silent for as long as the command runs, so a socket
@@ -211,7 +226,6 @@ public class DockerExecService implements ContainerExec {
           .withAttachStderr(true)
           .withAttachStdin(stdin != null)
           .withCmd(argv);
-      if (cwd != null) create.withWorkingDir(cwd);
       if (user != null && !user.isBlank()) create.withUser(user);
       exec = create.exec();
     } catch (ConflictException notRunning) {

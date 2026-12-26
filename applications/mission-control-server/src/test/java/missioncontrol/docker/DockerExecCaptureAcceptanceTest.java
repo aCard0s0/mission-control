@@ -2,6 +2,7 @@ package missioncontrol.docker;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -131,13 +132,17 @@ class DockerExecCaptureAcceptanceTest {
   }
 
   @Test
-  void aProgramOrFolderThatIsNotThereIsSaid() {
+  void aProgramThatIsNotThereIsAnAnswerAndAFolderIsAMistake() {
     Captured missing = run(10, null, "no-such-program");
     assertEquals(127, missing.exitCode());
     assertTrue(missing.stderr().contains("no-such-program"), missing.stderr());
 
-    Captured nowhere = exec.capture(HOST, NAME, "node", List.of("true"), "/no/such/folder", null,
-        Duration.ofSeconds(10));
-    assertFalse(nowhere.exitCode() == 0);
+    // not there, a file, and one that this user may not enter
+    for (String cwd : List.of("/no/such/folder", "/etc/passwd", "/root", "tmp")) {
+      IllegalArgumentException nowhere = assertThrows(IllegalArgumentException.class,
+          () -> exec.capture(HOST, NAME, "node", List.of("true"), cwd, "in".getBytes(StandardCharsets.UTF_8),
+              Duration.ofSeconds(10)), cwd);
+      assertTrue(nowhere.getMessage().startsWith("cwd ") && nowhere.getMessage().endsWith(cwd), nowhere.getMessage());
+    }
   }
 }

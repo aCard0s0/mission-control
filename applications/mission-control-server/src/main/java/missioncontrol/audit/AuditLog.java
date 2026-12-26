@@ -10,7 +10,8 @@ import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
 
 /**
- * Who ran what, where, and how it ended: commands, file changes, agent runs and schedules.
+ * Who ran what, where, and how it ended: commands, file changes, agent runs, schedules and the MCP
+ * servers of an agent.
  *
  * <p>It names things and never quotes them. A command is recorded by its program, a file by its
  * path, a run by its id: arguments, contents and prompts may all hold a secret.
@@ -64,6 +65,16 @@ public class AuditLog {
       jdbc.update("DELETE FROM audit_log WHERE id <= (SELECT MAX(id) FROM audit_log) - ?", KEEP);
     } catch (DataAccessException e) {
       log.error("not in the audit log: {} {} on {} ({}) → {}", via, route, target, kept, outcome, e);
+    }
+  }
+
+  /** Tells how the run ended that a schedule started, in the entry its start left. Never throws. */
+  public void runEnded(String runId, String outcome) {
+    try {
+      jdbc.update("UPDATE audit_log SET outcome = ? WHERE via = 'schedule' AND detail = ?",
+          outcome, "run " + runId);
+    } catch (DataAccessException e) {
+      log.error("not in the audit log: run {} → {}", runId, outcome, e);
     }
   }
 

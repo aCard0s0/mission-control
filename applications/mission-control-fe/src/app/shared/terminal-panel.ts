@@ -32,6 +32,10 @@ const STACK_MIN_HEIGHT = 420;
  *  a JSON.stringify of the whole grid into synchronous localStorage. */
 const SAVE_SETTLE_MS = 250;
 
+/** A shell that is up, or on its way up. It stays where it is, whatever container is selected. */
+const isLive = (s: TerminalSession | null): boolean =>
+  s?.status() === 'connecting' || s?.status() === 'connected';
+
 /** Where the container picker is drawn, and for which tab. The popover is fixed
  *  to the viewport rather than nested in the tab: dockview's tab strip scrolls
  *  and clips, and a popover that lives inside it would be cut off. */
@@ -92,6 +96,29 @@ export class TerminalPanel {
 
   protected readonly focused = computed(() =>
     this.sessions().find(s => s.id === this.focusedId()) ?? null);
+
+  /**
+   * What the bar names. A collapsed panel with no live shell in front names the selected
+   * container, because that is where opening it leads ({@link onOpened}). Otherwise it names the
+   * focused tab's own container, and says when that is not the one the pages are about.
+   */
+  protected readonly bar = computed(() => {
+    const s = this.focused();
+    const selected = this.containers.selected();
+    if (selected && (!s || !this.open() && !isLive(s))) {
+      return { where: selected.name, status: 'idle', elsewhere: false };
+    }
+    if (!s) return null;
+    const t = s.target();
+    const { label } = this.tabState(s);
+    // an agent tab is called after its profile, and every container has a `default`
+    const container = this.containers.containers().find(c => c.id === t.containerId)?.name;
+    return {
+      where: t.agentKey && container ? `${label} @ ${container}` : label,
+      status: s.status(),
+      elsewhere: !!selected && !!t.containerId && t.containerId !== selected.id,
+    };
+  });
 
   /** The tab the open picker belongs to, so it can mark where that tab points now. */
   protected readonly pickerFor = computed(() => {
@@ -325,8 +352,8 @@ export class TerminalPanel {
     const insert = req.insert ?? '';
 
     if (!req.containerId) {
-      this.onOpened();
-      this.focused()?.type(insert);
+      // refused at the tab limit, what is in front is a shell of another container
+      if (this.onOpened()) this.focused()?.type(insert);
       return;
     }
 
@@ -361,11 +388,31 @@ export class TerminalPanel {
       : !s.target().agentKey && s.target().containerId === req.containerId);
   }
 
-  /** On first open (or external request): seed a tab if empty. The dock connects
-   *  every (restored) session as it gives it a pane. */
-  private onOpened(): void {
-    if (this.sessions().length === 0) this.newTab();
+  /**
+   * On open (or external request): land in the selected container, unless a live shell is in front
+   * already. The tabs of an earlier visit are restored with their own containers, so the focused one
+   * may well be of another container than the page is about. The dock connects every (restored)
+   * session as it gives it a pane.
+   *
+   * @returns false when there was no room for a tab in the selected container
+   */
+  private onOpened(): boolean {
+    let landed = true;
+    const focused = this.focused();
+    const selected = this.containers.selected();
+    if (selected && !isLive(focused) && focused?.target().containerId !== selected.id) {
+      const own = this.tabFor({ seq: 0, containerId: selected.id });
+      if (own) {
+        this.setFocused(own.id);
+        if (own.status() === 'closed') own.connect();
+      } else {
+        landed = this.newTab() !== null;
+      }
+    } else if (this.sessions().length === 0) {
+      this.newTab();
+    }
     queueMicrotask(() => this.relayout());
+    return landed;
   }
 
   /** A new shell: another tab in the focused pane's group, or split away from it. */

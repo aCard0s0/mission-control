@@ -231,6 +231,8 @@ public class ScheduleEngine {
       }
       if (!run.status().ended()) return;
       if (run.status() == RunDto.Status.ok) {
+        // before the save: a restart in between looks at the run again, and says the same again
+        audit.runEnded(run.runId(), run.status().name());
         schedule.result(new Result("ok", clock.millis(), run.runId(), cut(run.result()), null));
         event(schedule, "info", step.agent(), "ok: run " + run.runId());
         stepDone(schedule);
@@ -307,6 +309,7 @@ public class ScheduleEngine {
 
   private void stepFailed(Schedule schedule, String status, String error, RunDto run) {
     String agent = schedule.step().agent();
+    if (schedule.cycle.runId() != null) audit.runEnded(schedule.cycle.runId(), status);
     schedule.result(new Result(status, clock.millis(), schedule.cycle.runId(),
         run == null ? null : cut(run.result()), cut(error)));
     event(schedule, "error", agent, status + (error == null ? "" : ": " + cut(error))

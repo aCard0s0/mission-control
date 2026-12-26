@@ -370,6 +370,12 @@ WebSocket frames carry raw terminal bytes; a text frame (`{"type":"resize",…}`
   registers the shell, so anything sent on `open` would be dropped). Clicking the same agent
   again focuses the tab it already made; re-pointing that tab at another container clears the
   command, so `hermes -p <profile>` never runs where the profile does not exist.
+- **The end of a shell.** The daemon has no call that ends an exec, and a shell outlives its
+  socket when a program is in front of it or Mission Control is killed. So `OpenedShells` gives each
+  a mark in its environment and a row in `terminal_shells` before it starts, and ends it from inside
+  the container: the process with that mark whose parent is outside it, and no other. It does so
+  when the socket closes, at shutdown for up to five seconds, and in every sweep for rows that no
+  terminal of this process is attached to.
 - **Exec user.** The shell runs as `mc.terminal.user` (`MC_TERMINAL_USER`, default `hermes`) —
   the same user every profile-scoped exec uses, because a root shell writing into `/opt/data`
   leaves files the agent itself can no longer read. An image without that account sets the

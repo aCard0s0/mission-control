@@ -199,6 +199,54 @@ class AgentRunsRoutesTest {
     send("DELETE", "/api/skills/" + skill, null, false);
   }
 
+  /** Each change of an agent's MCP servers leaves one entry, whatever became of it, and no value. */
+  @Test
+  void aChangeOfAnMcpServerIsAuditedByNameWhetherItIsRefusedOrNot() throws Exception {
+    AgentProfiles profiles = mock(AgentProfiles.class, call -> profile());
+    when(framework.profiles()).thenReturn(profiles);
+    String secret = "\"headers\":{\"Authorization\":\"hunter2\"}";
+    String plain = "{\"name\":\"files\",\"transport\":\"http\",\"url\":\"https://hunter2.example\"," + secret + "}";
+    String renamed = plain.replace("\"files\"", "\"docs\"");
+    String credential = "{\"name\":\"new\",\"transport\":\"http\",\"url\":\"https://x.example\"," + secret
+        + ",\"credentials\":[{\"name\":\"X\",\"credentialId\":\"hunter2\",\"key\":\"TOKEN\"}]}";
+    for (String[] call : new String[][] {
+        {"POST", "/mcp", credential, "403", "new"},
+        {"PUT", "/mcp/files", credential, "403", "files → new"},
+        {"POST", "/mcp", plain, "200", "files"},
+        {"PUT", "/mcp/files", plain, "200", "files"},
+        {"PUT", "/mcp/files", renamed, "200", "files → docs"},
+        {"PUT", "/mcp/files/enabled", "{\"enabled\":false}", "200", "files off"},
+        {"DELETE", "/mcp/files", null, "200", "files"},
+        {"POST", "/mcp/catalog", "{\"serverId\":\"no-such\",\"alias\":\"gh\"}", "404", "gh"},
+        {"POST", "/mcp/gone/sync", null, "404", "gone"},
+        {"DELETE", "/mcp/gone/link", null, "404", "gone"}}) {
+      long before = audit.recent(1_000).size();
+      MockHttpServletResponse answer = send(call[0], AGENT + call[1], call[2], true);
+      String what = call[0] + " " + call[1] + " → " + answer.getContentAsString();
+      AuditLog.Entry entry = audit.recent(1).getFirst();
+      assertEquals(call[3], String.valueOf(answer.getStatus()), what);
+      assertEquals(before + 1, audit.recent(1_000).size(), what);
+      assertEquals(List.of("mcp", "dh-test/c1/ops", call[4], call[3]),
+          List.of(entry.via(), entry.target(), entry.detail(), entry.outcome()), what);
+      assertFalse(entry.toString().contains("hunter2"), what);
+    }
+  }
+
+  @Test
+  void aGroupOfMcpServersPutOnAnAgentIsAuditedToo() throws Exception {
+    String group = json(send("POST", "/api/mcp-groups", "{\"name\":\"desk tools\"}", false)).path("id").asText();
+    String agent = "{\"hostId\":\"dh-test\",\"containerId\":\"c1\",\"profile\":\"ops\"}";
+    for (String[] call : new String[][] {{group, "200", "group desk tools"}, {"no-such", "404", "group no-such"}}) {
+      long before = audit.recent(1_000).size();
+      send("POST", "/api/mcp-groups/" + call[0] + "/deploy", agent, true);
+      AuditLog.Entry entry = audit.recent(1).getFirst();
+      assertEquals(before + 1, audit.recent(1_000).size(), call[0]);
+      assertEquals(List.of("mcp", "dh-test/c1/ops", call[2], call[1]),
+          List.of(entry.via(), entry.target(), entry.detail(), entry.outcome()));
+    }
+    send("DELETE", "/api/mcp-groups/" + group, null, false);
+  }
+
   private static String server(String url, String headers) {
     return "{\"name\":\"files\",\"transport\":\"http\",\"url\":\"" + url + "\""
         + (headers == null ? "" : ",\"headers\":" + headers) + "}";

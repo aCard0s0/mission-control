@@ -28,7 +28,7 @@ Deploying a group connects each of its servers to one agent — and every one of
 connections is already an [MCP agent link](agent-mcp-link.md), the dashboard's existing record
 of "this profile is connected to this catalog entry, under this alias". So which agents a group
 reaches is **derived** from those links on every read
-(`mcp/McpGroupController.java:118`), never stored.
+(`mcp/McpGroupController.java:124`), never stored.
 
 A stored group-to-agent association would be a second source of truth. Disconnect one server on
 the agent's own MCP tab and the association would still claim the group was connected; the
