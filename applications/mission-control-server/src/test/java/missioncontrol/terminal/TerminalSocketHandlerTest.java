@@ -579,6 +579,24 @@ class TerminalSocketHandlerTest {
     }
   }
 
+  @Test
+  void aDatabaseThatFailsHoldsUpNeitherTheReaperNorTheShutdown() throws Exception {
+    TerminalSocketHandler handler = handler(props(5, 5));
+    WebSocketSession gone = session("a", "10.0.0.1", QUERY);
+    List<WebSocketSession> open = List.of(session("b", "10.0.0.2", QUERY), session("c", "10.0.0.3", QUERY));
+    handler.afterConnectionEstablished(gone);
+    for (WebSocketSession session : open) handler.afterConnectionEstablished(session);
+    doThrow(new IOException("connection reset")).when(gone).sendMessage(any(PingMessage.class));
+    database.jdbc().execute("DROP TABLE terminal_shells");
+
+    handler.sweep();   // one that throws is never called again by its scheduler
+    handler.stopReaper();
+
+    for (WebSocketSession session : open) {
+      verify(session).close(CloseStatus.GOING_AWAY.withReason("server shutdown"));
+    }
+  }
+
   // ── fixtures ────────────────────────────────────────────────────────────
 
   private static final String QUERY = "hostId=dh-local&containerId=cid";

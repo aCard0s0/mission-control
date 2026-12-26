@@ -120,11 +120,12 @@ File content is untrusted text and comes unmasked, like the output of a command.
 
 One entry for each command, file change, run, change of run settings, schedule or job, and each change
 of an agent's MCP servers, refused ones included. `via` is `rest`, `mcp`, or `schedule` for a run that a schedule started;
-`target` is host, container and agent; `detail` is the program, the path, the name of an MCP server or an id, never an
+`target` is host, container and agent; `detail` is the program, the path, the name of an MCP server or group, or an id, never an
 argument, a content, an address, a header or a prompt; `outcome` is the HTTP status. For a scheduled run it is `queued`
 until the run ends, and then the status it ended with, in the same entry. The last 10,000 are kept, in SQLite. A call
 that `MC_MCP_EXEC` turns down is refused before its body is read, so its entry often has no `detail`. A call that
 `MC_MCP_MODE=read` turns down never becomes a request, so it leaves no entry.
+MCP servers that come with a new agent or a blueprint, or with a whole `config.yaml`, leave none either.
 
 ## MCP server catalog — SQLite definitions + managed Compose lifecycle
 

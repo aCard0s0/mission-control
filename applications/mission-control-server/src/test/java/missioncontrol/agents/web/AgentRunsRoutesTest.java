@@ -232,6 +232,21 @@ class AgentRunsRoutesTest {
     }
   }
 
+  @Test
+  void aGroupOfMcpServersPutOnAnAgentIsAuditedToo() throws Exception {
+    String group = json(send("POST", "/api/mcp-groups", "{\"name\":\"desk tools\"}", false)).path("id").asText();
+    String agent = "{\"hostId\":\"dh-test\",\"containerId\":\"c1\",\"profile\":\"ops\"}";
+    for (String[] call : new String[][] {{group, "200", "group desk tools"}, {"no-such", "404", "group no-such"}}) {
+      long before = audit.recent(1_000).size();
+      send("POST", "/api/mcp-groups/" + call[0] + "/deploy", agent, true);
+      AuditLog.Entry entry = audit.recent(1).getFirst();
+      assertEquals(before + 1, audit.recent(1_000).size(), call[0]);
+      assertEquals(List.of("mcp", "dh-test/c1/ops", call[2], call[1]),
+          List.of(entry.via(), entry.target(), entry.detail(), entry.outcome()));
+    }
+    send("DELETE", "/api/mcp-groups/" + group, null, false);
+  }
+
   private static String server(String url, String headers) {
     return "{\"name\":\"files\",\"transport\":\"http\",\"url\":\"" + url + "\""
         + (headers == null ? "" : ",\"headers\":" + headers) + "}";

@@ -1,6 +1,8 @@
 package missioncontrol.mcp;
 
 import missioncontrol.agents.api.AgentTargetRequest;
+import missioncontrol.audit.AuditLog;
+import missioncontrol.audit.Audited;
 import missioncontrol.common.IdList;
 import missioncontrol.common.Text;
 import missioncontrol.hosts.HostService;
@@ -100,10 +102,14 @@ public class McpGroupController {
   }
 
   /** Resolves the group and the host, and hands both to {@link McpGroupDeploy}. */
+  @Audited
   @PostMapping("/{id}/deploy")
   public McpGroupDeploy.Deployed deploy(
       @PathVariable String id, @Valid @RequestBody AgentTargetRequest request) {
+    AuditLog.target(request.hostId() + "/" + request.containerId() + "/" + request.profile());
+    AuditLog.detail("group " + id);
     McpGroup group = repository.find(id).orElseThrow(() -> unknown(id));
+    AuditLog.detail("group " + group.name());
     return deploy.onto(group, hosts.requireConnected(request.hostId()),
         request.containerId(), request.profile());
   }

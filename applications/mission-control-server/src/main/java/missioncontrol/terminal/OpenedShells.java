@@ -20,6 +20,7 @@ import missioncontrol.hosts.HostService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
@@ -90,10 +91,15 @@ class OpenedShells {
     return id;
   }
 
-  /** Ends a shell this process opened, without waiting for it. */
+  /** Ends a shell this process opened, without waiting for it. Never throws: it is one step of a
+   *  teardown, and what follows that must not depend on the database. */
   void end(String id) {
     open.remove(id);
-    shells().stream().filter(shell -> shell.id().equals(id)).forEach(this::endSoon);
+    try {
+      shells().stream().filter(shell -> shell.id().equals(id)).forEach(this::endSoon);
+    } catch (DataAccessException e) {
+      log.warn("a terminal shell is left to the next sweep: {}", e.getMessage());
+    }
   }
 
   /** Ends what no terminal here is attached to: left by a server before, or not ended until now. */
