@@ -1,10 +1,15 @@
 package missioncontrol.mcpendpoint;
 
-import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -20,19 +25,36 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import missioncontrol.agents.RoutedFiles;
+import missioncontrol.docker.DockerExecService;
+import missioncontrol.docker.Frameworks;
+import missioncontrol.framework.AgentFramework;
+import missioncontrol.framework.AgentProfiles;
+import missioncontrol.framework.DockerHostRef;
+import missioncontrol.hosts.HostService;
+import missioncontrol.support.FakeRuns;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.NestedTestConfiguration;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 /**
  * {@code POST /mcp} end to end: the real application on a real port, driven by the official MCP
@@ -314,6 +336,92 @@ class McpServerE2ETest {
       } finally {
         readClient.closeGracefully();
       }
+    }
+
+    @MockitoBean private HostService hosts;
+    @MockitoBean private Frameworks frameworks;
+    @MockitoBean private DockerExecService exec;
+    @MockitoBean private RoutedFiles files;
+    @Autowired private JdbcTemplate jdbc;
+
+    @Autowired
+    @Qualifier("requestMappingHandlerMapping")
+    private RequestMappingHandlerMapping readMappings;
+
+    /** How many rows every table has. */
+    private Map<String, Long> rows() {
+      Map<String, Long> counts = new TreeMap<>();
+      for (String table : jdbc.queryForList(
+          "SELECT name FROM sqlite_master WHERE type = 'table'", String.class)) {
+        counts.put(table, jdbc.queryForObject("SELECT COUNT(*) FROM \"" + table + "\"", Long.class));
+      }
+      return counts;
+    }
+
+    @Test
+    void everyRouteThatChangesSomethingIsRefusedBeforeItIsReached() throws Exception {
+      Map<String, Long> before = rows();
+      clearInvocations(hosts, frameworks, exec, files);
+      Set<String> refused = new TreeSet<>();
+      for (RequestMappingInfo route : readMappings.getHandlerMethods().keySet()) {
+        for (RequestMethod method : route.getMethodsCondition().getMethods()) {
+          for (String pattern : route.getPatternValues()) {
+            if (method == RequestMethod.GET || !pattern.startsWith("/api/")) continue;
+            String path = pattern.replaceAll("\\{[^}]+}", "x");
+            String answer = call(method.name(), path);
+            assertTrue(answer.contains("MC_MCP_MODE=read"), method + " " + path + " → " + answer);
+            refused.add(method + " " + pattern.replaceAll("\\{[^}]+}", "*"));
+          }
+        }
+      }
+
+      String container = "/api/containers/*/*", agent = "/api/agents/*/*/*";
+      for (String named : List.of("POST " + container + "/exec", "PUT " + container + "/files/content",
+          "POST " + container + "/files/move", "DELETE " + container + "/files",
+          "POST " + agent + "/runs", "POST " + agent + "/runs/*/cancel", "PUT " + agent + "/run-settings",
+          "POST /api/schedules", "POST /api/schedules/*/pause", "POST /api/schedules/*/resume",
+          "POST /api/schedules/*/run", "POST /api/schedules/*/stop", "DELETE /api/schedules/*",
+          "POST " + agent + "/cron", "PATCH " + agent + "/cron/*", "POST " + agent + "/cron/*/pause",
+          "POST " + agent + "/cron/*/resume", "POST " + agent + "/cron/*/run", "DELETE " + agent + "/cron/*",
+          "POST " + agent + "/mcp", "PUT " + agent + "/mcp/*", "PUT " + agent + "/mcp/*/enabled",
+          "DELETE " + agent + "/mcp/*", "POST " + agent + "/mcp/catalog", "POST " + agent + "/mcp/*/sync",
+          "DELETE " + agent + "/mcp/*/link")) {
+        assertTrue(refused.contains(named), named + " is not among " + refused);
+      }
+      verifyNoInteractions(exec, files);
+      verify(hosts, never()).requireConnected(any());
+      assertEquals(before, rows());
+    }
+
+    @Test
+    void whatOnlyLooksStillWorks() throws Exception {
+      DockerHostRef host = new DockerHostRef("h", "unix:///sock");
+      AgentFramework framework = mock(AgentFramework.class);
+      AgentProfiles profiles = mock(AgentProfiles.class);
+      when(framework.runs()).thenReturn(new FakeRuns("a"));
+      when(framework.profiles()).thenReturn(profiles);
+      when(hosts.requireConnected("h")).thenReturn(host);
+      when(frameworks.of(any(DockerHostRef.class), any())).thenReturn(framework);
+      when(frameworks.fullId(any(), any())).thenAnswer(call -> call.getArgument(1));
+
+      for (String path : List.of("/api/containers/h/c/files", "/api/agents/h/c/a/runs",
+          "/api/agents/h/c/a/run-settings", "/api/agents/h/c/a/cron", "/api/agents", "/api/schedules",
+          "/api/audit")) {
+        String answer = path.equals("/api/agents")
+            ? call("GET", path, "{\"hostId\":\"h\",\"containerId\":\"c\"}") : call("GET", path);
+        assertTrue(answer.startsWith("HTTP 200"), path + " → " + answer);
+      }
+    }
+
+    private String call(String method, String path) throws Exception {
+      return call(method, path, "{}");
+    }
+
+    private String call(String method, String path, String query) throws Exception {
+      return JSON.readTree(rpc(readPort, readToken, """
+          {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"api_call",
+           "arguments":{"method":"%s","path":"%s","query":%s}}}""".formatted(method, path, query)).body())
+          .at("/result/content/0/text").asText();
     }
   }
 

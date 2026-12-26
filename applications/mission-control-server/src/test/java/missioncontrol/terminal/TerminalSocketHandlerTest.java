@@ -5,8 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockingDetails;
@@ -22,10 +25,17 @@ import com.github.dockerjava.api.command.ExecCreateCmd;
 import com.github.dockerjava.api.command.ExecCreateCmdResponse;
 import com.github.dockerjava.api.command.ExecStartCmd;
 import com.github.dockerjava.api.command.ResizeExecCmd;
+import com.github.dockerjava.api.exception.ConflictException;
+import com.github.dockerjava.api.exception.NotFoundException;
 import com.github.dockerjava.api.model.Frame;
 import com.github.dockerjava.api.model.StreamType;
 import missioncontrol.docker.DockerClients;
+import missioncontrol.docker.DockerExecService;
+import missioncontrol.framework.ContainerExec;
+import missioncontrol.framework.ContainerNotRunningException;
 import missioncontrol.framework.DockerHostRef;
+import missioncontrol.framework.UpstreamUnavailableException;
+import missioncontrol.support.SqliteTestDatabase;
 import missioncontrol.hosts.HostService;
 import java.io.IOException;
 import java.io.InputStream;
@@ -38,6 +48,7 @@ import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.LongSupplier;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Answers;
@@ -75,8 +86,19 @@ class TerminalSocketHandlerTest {
   /** The pipe the handler hands to the exec as stdin. */
   private InputStream execStdin;
 
+  private SqliteTestDatabase database;
+  private DockerExecService exec;
+
+  @AfterEach
+  void close() throws Exception {
+    database.close();
+  }
+
   @BeforeEach
-  void setUp() {
+  void setUp() throws Exception {
+    database = SqliteTestDatabase.open();
+    exec = mock(DockerExecService.class);
+    ending(0);
     clients = mock(DockerClients.class);
     client = mock(DockerClient.class);
     hosts = mock(HostService.class);
@@ -482,6 +504,81 @@ class TerminalSocketHandlerTest {
     verify(create, never()).withUser(anyString());
   }
 
+  // ── the shell in the container ──────────────────────────────────────────
+
+  private void ending(int exitCode) {
+    doReturn(new ContainerExec.ExecResult(exitCode, "", "")).when(exec)
+        .runAsUser(any(), any(), any(), any(), any(), anyBoolean(), anyBoolean(), any());
+  }
+
+  private List<String> rows() {
+    return database.jdbc().queryForList("SELECT id FROM terminal_shells", String.class);
+  }
+
+  /** What each shell that was ended was looked for by. */
+  private List<String> ended() {
+    return mockingDetails(exec).getInvocations().stream()
+        .map(call -> ((List<?>) call.getArgument(3)).getLast().toString()).toList();
+  }
+
+  @Test
+  void aShellIsNotedBeforeItStartsAndEndedByItsMarkWhenTheSocketCloses() throws Exception {
+    when(create.exec()).thenAnswer(call -> {
+      assertEquals(1, rows().size(), "a server that dies now must have left a note");
+      ExecCreateCmdResponse created = mock(ExecCreateCmdResponse.class);
+      when(created.getId()).thenReturn(EXEC_ID);
+      return created;
+    });
+    TerminalSocketHandler handler = handler(props(5, 5));
+    WebSocketSession session = session("a", "10.0.0.1", QUERY);
+    handler.afterConnectionEstablished(session);
+    String mark = "MC_TERMINAL=" + rows().getFirst();
+    verify(create).withEnv(List.of(mark));
+
+    handler.sweep();
+    assertEquals(List.of(), ended(), "one in use is left alone");
+
+    handler.afterConnectionClosed(session, CloseStatus.NORMAL);
+    assertEquals(List.of(mark), ended());
+    verify(exec).runAsUser(any(), eq("cid"), eq("hermes"), any(), any(), anyBoolean(), anyBoolean(), any());
+    assertEquals(List.of(), rows());
+  }
+
+  @Test
+  void aShellLeftByAnEarlierServerIsEndedByTheNextAndTriedAgainUntilItIsGone() throws Exception {
+    handler(props(5, 5)).afterConnectionEstablished(session("a", "10.0.0.1", QUERY));
+    String mark = "MC_TERMINAL=" + rows().getFirst();
+
+    // killed: nothing was torn down, and all the next one has is the database
+    when(hosts.ref("dh-local")).thenReturn(new DockerHostRef("dh-local", HOST));
+    TerminalSocketHandler next = handler(props(5, 5));
+    ending(1);
+    next.sweep();
+    doThrow(new UpstreamUnavailableException("the daemon did not answer")).when(exec)
+        .runAsUser(any(), any(), any(), any(), any(), anyBoolean(), anyBoolean(), any());
+    next.sweep();
+    assertEquals(1, rows().size(), "not known to be gone");
+
+    ending(0);
+    next.sweep();
+    next.sweep();
+    assertEquals(List.of(mark, mark, mark), ended());
+    assertEquals(List.of(), rows());
+  }
+
+  @Test
+  void aStoppedOrRemovedContainerHasNoShellsButAPausedOneDoes() throws Exception {
+    for (RuntimeException refusal : List.of(new NotFoundException("no such container"),
+        new ContainerNotRunningException("stopped", new ConflictException("container x is not running")),
+        new ContainerNotRunningException("stopped", new ConflictException("Container x is paused")))) {
+      handler(props(5, 5)).afterConnectionEstablished(session("a", "10.0.0.1", QUERY));
+      doThrow(refusal).when(exec)
+          .runAsUser(any(), any(), any(), any(), any(), anyBoolean(), anyBoolean(), any());
+      handler(props(5, 5)).sweep();
+      assertEquals(String.valueOf(refusal.getCause()).contains("paused") ? 1 : 0, rows().size());
+    }
+  }
+
   // ── fixtures ────────────────────────────────────────────────────────────
 
   private static final String QUERY = "hostId=dh-local&containerId=cid";
@@ -494,7 +591,8 @@ class TerminalSocketHandlerTest {
     // the account is the framework's to name: Hermes says `hermes`
     Frameworks frameworks = mock(Frameworks.class);
     when(frameworks.of(any(), any())).thenReturn(TestFrameworks.HERMES);
-    return new TerminalSocketHandler(clients, hosts, props, frameworks) {
+    return new TerminalSocketHandler(clients, hosts, props, frameworks,
+        new OpenedShells(database.jdbc(), exec, hosts, Runnable::run)) {
       @Override
       long now() {
         return clock.getAsLong();

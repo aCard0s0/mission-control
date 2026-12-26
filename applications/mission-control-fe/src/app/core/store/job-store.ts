@@ -192,5 +192,7 @@ function toCronJob(job: ApiCronJob, containerId: string, agentId: string): CronJ
     lastRun: job.lastRunAt,
     lastStatus: job.lastStatus === 'ok' ? 'ok' : FAILED.includes(job.lastStatus ?? '') ? 'fail' : null,
     nextRun: job.nextRunAt ?? Number.POSITIVE_INFINITY,
+    stopping: job.state === 'stopping',
+    endReason: job.endReason?.replace('_', ' ') ?? null,
   };
 }

@@ -21,6 +21,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.NoSuchElementException;
+import java.util.stream.Stream;
 import missioncontrol.agents.RoutedFiles;
 import missioncontrol.agents.RoutedRuns;
 import missioncontrol.agents.api.FileListingDto;
@@ -361,6 +362,53 @@ class ScheduleEngineTest {
     assertEquals("ok", engine.get(id).steps().getFirst().last().status());
   }
 
+  /** One cycle of two steps with a final one, and Mission Control about to go while the first runs. */
+  private String theFirstOfTwoStepsIsRunning() {
+    String id = create(1, null, step("deployer"), step("researcher"), step("validator"));
+    passHalfAnHour();
+    assertEquals(List.of("c1/researcher"), runs.launched);
+    return id;
+  }
+
+  private void theRestRunsOnceAndInOrder(String id) {
+    assertEquals(List.of("c1/researcher", "c1/validator"), runs.launched);
+    end("validator", Status.ok);
+    assertEquals(List.of("c1/researcher", "c1/validator", "c1/deployer"), runs.launched);
+    end("deployer", Status.ok);
+    passHalfAnHour();
+    passHalfAnHour();
+    assertEquals(3, runs.launched.size());
+    assertEquals(State.ended, engine.get(id).state());
+    assertEquals("repeat", engine.get(id).endReason());
+    assertEquals(1, engine.get(id).done());
+  }
+
+  @Test
+  void aStepThatEndsWhileTheServerIsDownIsFollowedByTheNextOnce() {
+    String id = theFirstOfTwoStepsIsRunning();
+
+    runs.end("researcher", Status.ok);
+    now = now.plus(Duration.ofMinutes(45));
+    restart();
+    engine.tick();
+
+    theRestRunsOnceAndInOrder(id);
+  }
+
+  @Test
+  void aStepThatEndsAfterTheServerIsBackIsFollowedByTheNextOnce() {
+    String id = theFirstOfTwoStepsIsRunning();
+
+    now = now.plus(Duration.ofMinutes(45));
+    restart();
+    engine.tick();
+    pass(Duration.ofSeconds(5));
+    assertEquals(List.of("c1/researcher"), runs.launched, "still running, and not started again");
+    end("researcher", Status.ok);
+
+    theRestRunsOnceAndInOrder(id);
+  }
+
   @Test
   void aRestartBetweenTheSaveAndTheLaunchLaunchesOnce() {
     String id = create(null, null, null, step("researcher"));
@@ -510,6 +558,25 @@ class ScheduleEngineTest {
     assertTrue(engine.log("c1", "deployer", 100).isEmpty());
   }
 
+  @Test
+  void theAuditTellsHowAScheduledRunEndedAlsoAcrossARestart() {
+    create(1, null, step("deployer"), step("researcher"), step("validator"));
+    passHalfAnHour();
+    assertEquals(List.of("queued"), outcomes());
+
+    runs.end("researcher", Status.ok);
+    restart();
+    engine.tick();
+    assertEquals(List.of("queued", "ok"), outcomes());
+    end("validator", Status.timed_out);
+    end("deployer", Status.cancelled);
+    assertEquals(List.of("cancelled", "timed_out", "ok"), outcomes(), "an entry for each run, not two");
+  }
+
+  private List<String> outcomes() {
+    return audit.recent(10).stream().map(AuditLog.Entry::outcome).toList();
+  }
+
   // ── as the jobs of one agent ───────────────────────────────────────────────
 
   @Test
@@ -558,8 +625,28 @@ class ScheduleEngineTest {
     assertThrows(NoSuchElementException.class, () -> cron.runNow(HOST, "c2", "researcher", id));
     assertThrows(NoSuchElementException.class,
         () -> cron.runNow(new DockerHostRef("elsewhere", "tcp://x"), "c1", "researcher", id));
+    assertNull(edited.endReason());
     engine.stop(id, true);
-    assertEquals("done", cron.list(HOST, "c1", "researcher").jobs().getFirst().state());
+    CronJobDto stopped = cron.list(HOST, "c1", "researcher").jobs().getFirst();
+    assertEquals(List.of("done", "stopped"), List.of(stopped.state(), stopped.endReason()));
+  }
+
+  @Test
+  void aJobThatIsOverSaysWhyAndCanOnlyBeDeleted() {
+    ScheduledCron cron = new ScheduledCron(engine);
+    String repeated = create(1, null, null, step("researcher"));
+    String timed = create(null, "2026-03-01T10:40:00Z", null, step("validator"));
+    String stopping = create(null, null, null, step("deployer"));
+    passHalfAnHour();
+    engine.stop(stopping, false);
+    assertEquals("stopping", cron.list(HOST, "c1", "deployer").jobs().getFirst().state());
+    for (String agent : List.of("researcher", "validator", "deployer")) end(agent, Status.ok);
+
+    assertEquals(List.of("repeat", "until", "stopped"), Stream.of("researcher", "validator", "deployer")
+        .map(agent -> cron.list(HOST, "c1", agent).jobs().getFirst().endReason()).toList());
+    assertThrows(ResourceConflictException.class, () -> cron.runNow(HOST, "c1", "researcher", repeated));
+    assertThrows(ResourceConflictException.class, () -> cron.setEnabled(HOST, "c1", "validator", timed, true));
+    assertTrue(cron.remove(HOST, "c1", "researcher", repeated).jobs().isEmpty());
   }
 
   @Test

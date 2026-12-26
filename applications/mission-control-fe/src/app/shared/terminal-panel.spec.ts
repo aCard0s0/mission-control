@@ -400,6 +400,108 @@ describe('TerminalPanel restore', () => {
   });
 });
 
+describe('TerminalPanel and the selected container', () => {
+  liveShells();
+
+  const prod = container('hermes-prod');
+  const lab = container('hermes-lab');
+  const where = (fixture: Fixture): string =>
+    el(fixture).querySelector('.bar .where')?.textContent?.trim() ?? '';
+  const tabOf = (id: string, name: string, extra = {}) =>
+    ({ id, hostId: 'dh-local', containerId: name, label: name, ...extra });
+
+  it('names the selected container while idle, and opens there, not where the last visit was', async () => {
+    savedTabs([tabOf('t-1', 'hermes-prod')], 't-1');
+    const { fixture } = render(storeStub([prod, lab], lab));
+    expect(where(fixture)).toBe('hermes-lab');
+    expect(text(fixture)).toContain('idle');
+
+    await openPanel(fixture);
+
+    expect(labels(fixture)).toEqual(['hermes-prod', 'hermes-lab']);
+    expect(tabs(fixture)[1].classList).toContain('act');
+    expect(where(fixture)).toBe('hermes-lab');
+    expect(FakeSocket.opened.filter(s => s.url.includes('containerId=hermes-lab')).length).toBe(1);
+  });
+
+  it('follows the selection while it is collapsed and idle', () => {
+    const store = storeStub([prod, lab], prod);
+    const { fixture } = render(store);
+    expect(where(fixture)).toBe('hermes-prod');
+
+    store.containers.selected.set(lab);
+    fixture.detectChanges();
+
+    expect(where(fixture)).toBe('hermes-lab');
+  });
+
+  it('lands in the tab the selected container already has', async () => {
+    savedTabs([tabOf('t-1', 'hermes-prod'), tabOf('t-2', 'hermes-lab')], 't-1');
+    const { fixture } = render(storeStub([prod, lab], lab));
+
+    await openPanel(fixture);
+
+    expect(tabs(fixture).length).toBe(2);
+    expect(tabs(fixture)[1].classList).toContain('act');
+  });
+
+  it('keeps a live shell in its own container, and says it is not the selected one', async () => {
+    const store = storeStub([prod, lab], prod);
+    const { fixture } = render(store);
+    await openPanel(fixture);
+    FakeSocket.opened[0].onopen!();
+
+    store.containers.selected.set(lab);
+    await settle(fixture);
+    expect(where(fixture)).toBe('hermes-prod');
+    expect(text(fixture)).toContain('not the selected container');
+
+    await openPanel(fixture);   // collapsed, and opened again
+    expect(where(fixture)).toBe('hermes-prod');
+    await openPanel(fixture);
+    expect(labels(fixture)).toEqual(['hermes-prod']);
+    expect(FakeSocket.opened.length).toBe(1);
+  });
+
+  it('types nothing into another container when there is no room for a tab in the selected one', async () => {
+    savedTabs(Array.from({ length: 12 }, (_, i) => tabOf(`t-${i}`, 'hermes-prod')), 't-0');
+    const store = storeStub([prod, lab], lab);
+    const { fixture } = render(store);
+
+    store.terminal.request.set({ seq: 1, insert: 'rm -r out' });
+    await settle(fixture);
+    for (const socket of FakeSocket.opened) {
+      socket.onopen!();
+      socket.onmessage!({ data: new TextEncoder().encode('$ ').buffer });
+    }
+    await vi.advanceTimersByTimeAsync(1_000);
+    await settle(fixture);
+
+    expect(FakeSocket.opened.length).toBe(12);
+    expect(FakeSocket.opened.flatMap(s => s.sent).join()).not.toContain('rm -r out');
+    expect(where(fixture)).toBe('hermes-prod');
+    expect(text(fixture)).toContain('not the selected container');
+  });
+
+  it('names the container of an agent tab, since every container has a default agent', async () => {
+    const store = storeStub([prod, lab], prod);
+    const { fixture } = render(store);
+
+    // what TerminalRequestStore.openSignIn sends for two agents of the same name
+    for (const [seq, c] of [[1, 'hermes-prod'], [2, 'hermes-lab']] as const) {
+      store.terminal.request.set({
+        seq, hostId: 'dh-local', containerId: c, label: 'default sign-in',
+        agentKey: `${c}--default/sign-in`, command: 'claude-agent default auth login',
+      });
+      await settle(fixture);
+    }
+
+    expect(FakeSocket.opened.map(s => new URL(s.url).searchParams.get('containerId')))
+      .toEqual(['hermes-prod', 'hermes-lab']);
+    expect(where(fixture)).toBe('default sign-in @ hermes-lab');
+  });
+});
+
 describe('TerminalPanel requests from other pages', () => {
   liveShells();
 

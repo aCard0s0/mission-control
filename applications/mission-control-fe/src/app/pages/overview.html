@@ -35,7 +35,9 @@
         @if (starting()) { <span class="spin" aria-hidden="true"></span> }
         {{ starting() ? 'starting…' : 'start ' + ctr.name }}
       </button>
-      <p class="lock-hint">or run <code>hermes gateway start</code> inside it</p>
+      @if (ctr.framework === 'hermes') {
+        <p class="lock-hint">or run <code>hermes gateway start</code> inside it</p>
+      }
     </div>
   } @else {
     <!-- resource strip -->
@@ -160,7 +162,8 @@
         <div class="panel-b">
           <div class="count-row mono">
             <span class="count on">{{ jobStats().enabled }} enabled</span>
-            <span class="count off">{{ jobStats().total - jobStats().enabled }} paused</span>
+            <span class="count off">{{ jobStats().paused }} paused</span>
+            @if (jobStats().ended > 0) { <span class="count off">{{ jobStats().ended }} ended</span> }
             @if (jobStats().failed > 0) { <span class="count crit">{{ jobStats().failed }} failing</span> }
           </div>
           @if (jobStats().next; as next) {

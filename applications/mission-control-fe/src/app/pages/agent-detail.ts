@@ -80,6 +80,8 @@ export class AgentDetailPage {
 
   /** What this agent's framework offers — its container's, which is the one selected. */
   protected readonly framework = computed(() => this.container()?.framework);
+  /** Its commands and its words are shown to nobody else. */
+  protected readonly hermes = computed(() => this.framework() === 'hermes');
 
   /** Hidden rather than disabled: a tab the framework has nothing behind only answers 501. */
   protected readonly tabs = computed(() => TABS.filter(t => this.can(TAB_NEEDS[t])));

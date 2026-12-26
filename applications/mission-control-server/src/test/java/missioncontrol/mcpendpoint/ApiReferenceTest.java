@@ -243,4 +243,21 @@ class ApiReferenceTest {
     assertTrue(agents.contains("## Agents"));
     assertFalse(agents.startsWith("The API reference"));
   }
+
+  /** Words an operator uses, against the document that ships. */
+  @Test
+  void theBundledDocumentAnswersTheWordsPeopleUse() {
+    ApiReference bundled = ApiReference.bundled(List::of);
+    Map<String, String> wanted = Map.of(
+        "permissions", "## Run settings",
+        "run command", "## Exec",
+        "write file", "## Files",
+        "run agent", "## Headless runs",
+        "schedule", "## Schedules",
+        "signed in", "## Sign in",
+        "test mcp", "/mcp/{serverName}/test",
+        "logs", "/logs`");
+    wanted.forEach((query, answer) ->
+        assertTrue(bundled.lookup(query).contains(answer), query + " does not find " + answer));
+  }
 }

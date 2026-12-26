@@ -8,9 +8,10 @@
      (click)="toggle()" (keydown.enter)="toggle()" (keydown.space)="toggle(); $event.preventDefault()">
   <span class="chev">{{ open() ? '▾' : '▴' }}</span>
   <span class="title">TERMINAL</span>
-  @if (focused(); as f) {
-    <span class="faint">{{ tabState(f).label }}</span>
-    <span class="status" [class.on]="f.status() === 'connected'">{{ f.status() }}</span>
+  @if (bar(); as b) {
+    <span class="where" [class.elsewhere]="b.elsewhere">{{ b.where }}</span>
+    <span class="status" [class.on]="b.status === 'connected'">{{ b.status }}</span>
+    @if (b.elsewhere) { <span class="elsewhere">not the selected container</span> }
   } @else {
     <span class="faint">no shell</span>
   }

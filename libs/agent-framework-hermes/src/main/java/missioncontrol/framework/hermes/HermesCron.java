@@ -178,7 +178,8 @@ public class HermesCron implements AgentCron {
         HermesCli.epochMillis(HermesCli.text(job, "last_run_at")),
         HermesCli.text(job, "last_status"),
         firstNonBlank(HermesCli.text(job, "last_error"), HermesCli.text(job, "last_delivery_error")),
-        skills);
+        skills,
+        null);
   }
 
   /**

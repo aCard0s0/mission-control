@@ -61,8 +61,8 @@ with `status ∈ running | stopped | unhealthy | unknown`.
 | `POST /api/containers/{hostId}/{id}/exec` | `{ command: [argv], cwd?, stdin?, timeoutSeconds? }` | `{ exitCode, stdout, stderr, truncated, timedOut, durationMs }` |
 
 `command` is an argv and no shell reads it: for a pipe or a variable send
-`["sh", "-c", "…"]`. It runs as the web terminal's user, never as root. `cwd` is the image's working
-directory when left out (`/data/workspace` for Claude Code). `stdin` is up to 1,000,000 characters
+`["sh", "-c", "…"]`. It runs as the web terminal's user, never as root. `cwd` is an absolute
+path, and the image's working directory when left out (`/data/workspace` for Claude Code). `stdin` is up to 1,000,000 characters
 and ends after the last one.
 
 - `timeoutSeconds` is 60 unless given, 540 at most. At the limit the command and its children are
@@ -72,7 +72,7 @@ and ends after the last one.
 - 32 KB of each stream is kept, from the start; `truncated` says there was more. Write long output
   to a file and read it in parts with [the file routes](#files--read-write-move-and-delete-a-file).
 - A command that fails is still a 200: read `exitCode`. 127 is a program that is not there.
-- 400 for an empty `command` or a bad `timeoutSeconds`, 403 over MCP while `MC_MCP_EXEC` is off, 404
+- 400 for an empty `command`, a bad `timeoutSeconds`, or a `cwd` that is not a folder the user can enter, 403 over MCP while `MC_MCP_EXEC` is off, 404
   for a container that is not an agent's, 409 for a stopped one and where the terminal's user is
   root, 503 when the daemon does not answer.
 
@@ -118,10 +118,11 @@ File content is untrusted text and comes unmasked, like the output of a command.
 |---|---|---|
 | `GET /api/audit` | `?limit=100` (1–1000) | newest first: `[{ at, via, target, route, detail, outcome }]` |
 
-One entry for each command, file change, run, change of run settings, schedule or job, refused ones
-included. `via` is `rest`, `mcp`, or `schedule` for a run that a schedule started;
-`target` is host, container and agent; `detail` is the program, the path or an id, never an argument, a
-content or a prompt; `outcome` is the HTTP status, or the status of a scheduled run. The last 10,000 are kept, in SQLite. A call
+One entry for each command, file change, run, change of run settings, schedule or job, and each change
+of an agent's MCP servers, refused ones included. `via` is `rest`, `mcp`, or `schedule` for a run that a schedule started;
+`target` is host, container and agent; `detail` is the program, the path, the name of an MCP server or an id, never an
+argument, a content, an address, a header or a prompt; `outcome` is the HTTP status. For a scheduled run it is `queued`
+until the run ends, and then the status it ended with, in the same entry. The last 10,000 are kept, in SQLite. A call
 that `MC_MCP_EXEC` turns down is refused before its body is read, so its entry often has no `detail`. A call that
 `MC_MCP_MODE=read` turns down never becomes a request, so it leaves no entry.
 
@@ -331,7 +332,8 @@ with what a schedule did about it in between.
 | `GET /api/agents/{hostId}/{containerId}/{name}/run-settings` | — | `{ effort, permissionMode, allow, deny }` |
 | `PUT /api/agents/{hostId}/{containerId}/{name}/run-settings` | the same, each optional | the same |
 
-Kept in the agent's own `settings.json`, whose other keys stay as they are. What is left out of a
+These are the agent's permissions, for example to use a tool of an MCP server. They are
+kept in the agent's own `settings.json`, whose other keys stay as they are. What is left out of a
 `PUT` is not changed; `""` and `[]` clear it. `effort` cannot be `max` here, which lasts for one run.
 `allow` and `deny` are permission rules as above, and hold for the agent's sessions in the terminal
 too. A run of an agent with no `permissionMode` uses `dontAsk`: it does what `allow` names, and
@@ -415,6 +417,10 @@ exit 0 too (v0.20.5) — so the verdict is read off its stdout: a `not found` is
 | `POST …/{name}/cron/{jobId}/resume` | — | the counterpart to the row above |
 | `POST …/{name}/cron/{jobId}/run` | — | asks for the job on the next scheduler tick rather than waiting for its schedule |
 | `DELETE …/{name}/cron/{jobId}` | — | |
+
+A job of a Claude Code agent is run by Mission Control. Once it is over its `state` is `done` and `endReason` says why:
+`repeat`, `until`, `stopped` or `container_gone`. It can then only be deleted; any other change is a 409. While it is
+being stopped its `state` is `stopping`. `endReason` is null otherwise, and always for hermes.
 
 Only a `cron` schedule carries an expression — `once` stores a timestamp and `interval` a
 minute count — so the UI shows hermes' own display string, the one form every kind has.
@@ -624,7 +630,10 @@ client control messages — `{ "type": "resize", "cols": n, "rows": n }`.
 Handshake enforces same-origin (or the dev origins `localhost:4200/4300`) with a 403, then the
 access token with a 401. The client offers two subprotocols, `mission-control` and
 `bearer.<token>`; the server accepts with the first.
-The exec ends when the socket closes (stdin EOF exits the shell).
+When the socket closes, the shell is ended with the program in front of it, which is asked with a `HUP`.
+Only what was detached (`nohup`, `setsid`) goes on. A shell that Mission Control leaves behind, because it was killed or
+its host did not answer, is ended within a minute of its next start. No other `docker exec` is touched.
+Shells opened by a version before this one cannot be told apart and stay until their container restarts.
 
 The shell runs as `mc.terminal.user` (`MC_TERMINAL_USER`; unset takes the framework's own user,
 `hermes` or `node`) — the same user the profile-scoped execs above use, so a command typed here

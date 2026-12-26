@@ -41,6 +41,8 @@ function aliasFor(displayName: string): string {
 })
 export class AgentMcpPanel {
   readonly agent = input.required<AgentProfile>();
+  /** Whether its container runs Hermes, whose commands the hints name. */
+  readonly hermes = input(false);
 
   protected readonly agentMcp = inject(AgentMcpStore);
   protected readonly agents = inject(AgentStore);

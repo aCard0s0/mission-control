@@ -24,7 +24,9 @@ import java.io.PipedOutputStream;
 import java.net.InetSocketAddress;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
@@ -78,6 +80,7 @@ public class TerminalSocketHandler extends AbstractWebSocketHandler {
   private static final class Shell {
     final DockerClient client;
     final String execId;
+    final String mark;               // what OpenedShells ends it by
     final String containerId;
     final PipedOutputStream stdin;
     final ResultCallback.Adapter<Frame> output;
@@ -89,11 +92,12 @@ public class TerminalSocketHandler extends AbstractWebSocketHandler {
     volatile long lastPongMs;        // bumped on pong — the half-open-TCP detector
     final AtomicBoolean torndown = new AtomicBoolean(false);
 
-    Shell(DockerClient client, String execId, String containerId, PipedOutputStream stdin,
+    Shell(DockerClient client, String execId, String mark, String containerId, PipedOutputStream stdin,
           ResultCallback.Adapter<Frame> output, WebSocketSession sender, WebSocketSession raw,
           String clientKey, long now) {
       this.client = client;
       this.execId = execId;
+      this.mark = mark;
       this.containerId = containerId;
       this.stdin = stdin;
       this.output = output;
@@ -110,6 +114,7 @@ public class TerminalSocketHandler extends AbstractWebSocketHandler {
   private final HostService hosts;
   private final TerminalProperties props;
   private final Frameworks frameworks;
+  private final OpenedShells opened;
   private final ObjectMapper mapper = new ObjectMapper();
   private final Map<String, Shell> shells = new ConcurrentHashMap<>();
 
@@ -123,9 +128,11 @@ public class TerminalSocketHandler extends AbstractWebSocketHandler {
     return t;
   });
 
-  public TerminalSocketHandler(
-      DockerClients clients, HostService hosts, TerminalProperties props, Frameworks frameworks) {
+  TerminalSocketHandler(
+      DockerClients clients, HostService hosts, TerminalProperties props, Frameworks frameworks,
+      OpenedShells opened) {
     this.frameworks = frameworks;
+    this.opened = opened;
     this.clients = clients;
     this.hosts = hosts;
     this.props = props;
@@ -150,6 +157,8 @@ public class TerminalSocketHandler extends AbstractWebSocketHandler {
     for (String id : shells.keySet()) {
       teardown(shells.remove(id), CloseStatus.GOING_AWAY.withReason("server shutdown"), "shutdown");
     }
+    // also those whose socket the web server closed just before; well within `docker stop`'s ten seconds
+    opened.await(Duration.ofSeconds(5));
   }
 
   @Override
@@ -187,6 +196,7 @@ public class TerminalSocketHandler extends AbstractWebSocketHandler {
     }
 
     Shell shell = null;
+    String mark = null;
     try {
       // an attached TTY is silent whenever nobody is typing; a socket timeout on this client
       // would close an idle session long before TerminalProperties' own idle reaper does
@@ -204,6 +214,8 @@ public class TerminalSocketHandler extends AbstractWebSocketHandler {
       // files the agent cannot read
       String user = props.userFor(frameworks.of(new DockerHostRef(hostId, url), containerId));
       if (user != null && !user.isBlank()) create.withUser(user);
+      mark = opened.opening(hostId, containerId, user);
+      create.withEnv(List.of(OpenedShells.MARK + "=" + mark));
       ExecCreateCmdResponse exec = create.exec();
 
       PipedOutputStream stdin = new PipedOutputStream();
@@ -247,7 +259,7 @@ public class TerminalSocketHandler extends AbstractWebSocketHandler {
         }
       };
 
-      shell = new Shell(client, exec.getId(), containerId, stdin, output, sender, session, clientKey, now);
+      shell = new Shell(client, exec.getId(), mark, containerId, stdin, output, sender, session, clientKey, now);
       shells.put(session.getId(), shell);   // register before start so an early frame finds the holder
       client.execStartCmd(exec.getId()).withStdIn(stdinSource).exec(output);
     } catch (Exception e) {
@@ -265,6 +277,7 @@ public class TerminalSocketHandler extends AbstractWebSocketHandler {
             CloseStatus.SERVER_ERROR.withReason("setup failed"), "setup-failure");
       } else {
         slots.release(clientKey);   // shell never built — release the reserved slot directly
+        if (mark != null) opened.end(mark);
       }
       closeQuietly(session, CloseStatus.SERVER_ERROR.withReason("setup failed"));
     }
@@ -331,6 +344,11 @@ public class TerminalSocketHandler extends AbstractWebSocketHandler {
       log.debug("terminal sweep: {} live session(s), {} slot(s) free",
           shells.size(), slots.available());
     }
+    try {
+      opened.endLeftovers();
+    } catch (RuntimeException e) {   // one that got out would cancel every later tick
+      log.warn("terminal shells left behind could not be looked up: {}", e.getMessage());
+    }
   }
 
   /**
@@ -361,15 +379,13 @@ public class TerminalSocketHandler extends AbstractWebSocketHandler {
    * Idempotent teardown. Every path first calls {@code shells.remove(id)}, so only one caller gets
    * the non-null Shell; the {@link Shell#torndown} CAS guards the body against a double-pass and so
    * the cap slot is released exactly once. Steps 2–4 are what actually stop the JVM-side exec
-   * threads (the CPU-runaway source); step 1 is a best-effort nudge for the in-container shell.
+   * threads (the CPU-runaway source); step 6 is what ends the shell in the container.
    */
   private void teardown(Shell shell, CloseStatus status, String reason) {
     if (shell == null || !shell.torndown.compareAndSet(false, true)) return;
     // 1. best-effort: ask the in-container shell to exit while stdin is still open. With a TTY,
-    //    closing the pipe is not a reliable EOF, so send `exit` + Ctrl-D (EOT). We cannot kill the
-    //    exec process directly: docker-java has no stop-exec API and inspectExec's PID is the
-    //    daemon-host PID, not the in-container PID, so a `docker exec … kill` would hit the wrong
-    //    process namespace. This nudge reaps the common case (shell idle at a prompt).
+    //    closing the pipe is not a reliable EOF, so send `exit` + Ctrl-D (EOT). A shell with a
+    //    program in front never reads it.
     try {
       shell.stdin.write("exit\n".getBytes(StandardCharsets.US_ASCII));
       shell.stdin.write(4);   // EOT
@@ -383,6 +399,8 @@ public class TerminalSocketHandler extends AbstractWebSocketHandler {
     closeQuietly(shell.sender, status == null ? CloseStatus.NORMAL : status);
     // 5. release the concurrency slot (exactly once, inside the CAS guard)
     slots.release(shell.clientKey);
+    // 6. make sure of the shell itself, in the background and until it is known to be gone
+    opened.end(shell.mark);
     log.debug("terminal teardown {} ({})", shell.execId, reason);
   }
 

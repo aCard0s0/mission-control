@@ -32,6 +32,7 @@ import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.mockito.Answers;
+import org.mockito.ArgumentCaptor;
 
 class DockerExecServiceTest {
 
@@ -232,7 +233,6 @@ class DockerExecServiceTest {
     DockerExecService.Captured all = capture(stubbedClients(3, frame(StreamType.STDOUT, "out"),
         frame(StreamType.STDERR, "err")), Duration.ofSeconds(60), null);
     assertEquals(new DockerExecService.Captured(3, "out", "err", false, false, all.durationMs()), all);
-    verify(create).withWorkingDir("/work");
     verify(create).withUser("node");
 
     // one byte, then two for each character: the limit falls in the middle of one
@@ -240,6 +240,28 @@ class DockerExecServiceTest {
         frame(StreamType.STDOUT, "é".repeat(20_000)), frame(StreamType.STDOUT, "more")), Duration.ofSeconds(60), null);
     assertTrue(cut.truncated());
     assertEquals("x" + "é".repeat(16_383), cut.stdout());
+  }
+
+  @Test
+  void aFolderThatIsNotThereIsTheCallersMistakeAndNamedSo() {
+    DockerClients clients = stubbedClients(1);
+    doAnswer(invocation -> {
+      ArgumentCaptor<String[]> argv = ArgumentCaptor.forClass(String[].class);
+      verify(create).withCmd(argv.capture());
+      List<String> sent = List.of(argv.getValue());
+      ResultCallback<Frame> callback = invocation.getArgument(0);
+      callback.onNext(frame(StreamType.STDOUT, sent.get(sent.indexOf("/work") + 1)));
+      callback.onComplete();
+      return callback;
+    }).when(start).exec(any());
+
+    String nowhere = assertThrows(IllegalArgumentException.class,
+        () -> capture(clients, Duration.ofSeconds(60), null)).getMessage();
+    assertEquals("cwd is not a folder that node can enter: /work", nowhere);
+
+    assertTrue(assertThrows(IllegalArgumentException.class, () -> new DockerExecService(clients)
+        .capture(HOST, "cid", "node", List.of("make"), "work", null, Duration.ofSeconds(60)))
+        .getMessage().startsWith("cwd must be an absolute path"));
   }
 
   @Test

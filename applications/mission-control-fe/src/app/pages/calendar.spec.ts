@@ -201,6 +201,24 @@ describe('CalendarPage job form', () => {
     expect(store.jobs.remove).toHaveBeenCalledWith('j-1');
   });
 
+  it('says why a job is over, and offers only to delete it', () => {
+    const { fixture, store } = render(storeStub([
+      job('j-1', Number.POSITIVE_INFINITY, { enabled: false, endReason: 'repeat' }),
+      job('j-2', Number.POSITIVE_INFINITY, { enabled: false, stopping: true }),
+    ]));
+    const [ended, stopping] = Array.from(el(fixture).querySelectorAll<HTMLElement>('.job'));
+    const offered = (row: HTMLElement) =>
+      Array.from(row.querySelectorAll('button')).map(b => b.textContent!.trim());
+
+    expect(ended.textContent).toContain('ended (repeat)');
+    expect(offered(ended)).toEqual(['delete']);
+    expect(stopping.textContent).toContain('stopping');
+    expect(offered(stopping)).toEqual([]);
+
+    press(fixture, 'delete', '.job');
+    expect(store.jobs.remove).toHaveBeenCalledWith('j-1');
+  });
+
   it('closes the form without writing anything', async () => {
     const { fixture, store } = render(storeStub());
     press(fixture, '+ schedule job');

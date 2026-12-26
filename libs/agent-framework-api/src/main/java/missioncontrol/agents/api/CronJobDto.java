@@ -17,7 +17,8 @@ import java.util.List;
  * @param scheduleKind  cron, once or interval — which of those shapes hermes parsed it into
  * @param deliver       delivery target: origin, local, or platform[:chat_id]
  * @param enabled       false once paused
- * @param state         hermes' lifecycle word — scheduled, paused, running, done
+ * @param state         hermes' lifecycle word — scheduled, paused, running, done; Mission
+ *                      Control's own scheduler adds stopping
  * @param repeatTimes   total runs requested, or null for unbounded
  * @param repeatDone    runs completed so far
  * @param createdAt     epoch millis
@@ -26,6 +27,8 @@ import java.util.List;
  * @param lastStatus    hermes' word for how the last run ended, or null
  * @param lastError     why the last run failed, or null
  * @param skills        skills attached to the run
+ * @param endReason     why a job Mission Control runs is over (repeat, until, stopped, container_gone):
+ *                      it can only be deleted. Null while it is not, and always for hermes' own
  */
 public record CronJobDto(
     String id,
@@ -43,5 +46,6 @@ public record CronJobDto(
     Long lastRunAt,
     String lastStatus,
     String lastError,
-    List<String> skills) {
+    List<String> skills,
+    String endReason) {
 }

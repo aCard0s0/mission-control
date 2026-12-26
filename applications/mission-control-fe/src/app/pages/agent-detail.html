@@ -5,7 +5,7 @@
       <div class="glyph mono">{{ a.name.slice(0, 2).toUpperCase() }}</div>
       <div>
         <h2 class="mono">{{ a.name }}</h2>
-        <div class="sub dim">{{ a.role }}@if (framework() === 'hermes') { · <span class="mono faint">~/.hermes/profiles/{{ a.name }}/</span> }</div>
+        <div class="sub dim">{{ a.role }}@if (hermes()) { · <span class="mono faint">~/.hermes/profiles/{{ a.name }}/</span> }</div>
       </div>
     </div>
     <div class="head-right">
@@ -47,10 +47,12 @@
                 }
               </div>
             }
-            <div><span class="k">terminal.cwd</span><span>{{ a.cwd }}</span></div>
+            <div><span class="k">{{ hermes() ? 'terminal.cwd' : 'folder' }}</span><span>{{ a.cwd }}</span></div>
             <div><span class="k">skills enabled</span><span>{{ enabledSkills() }}</span></div>
             <div><span class="k">mcp servers</span><span>{{ a.mcp.length }}</span></div>
-            <p class="lock-hint">full edits via <code>hermes -p {{ a.name }} setup</code></p>
+            @if (hermes()) {
+              <p class="lock-hint">full edits via <code>hermes -p {{ a.name }} setup</code></p>
+            }
           </div>
         </div>
 
@@ -89,7 +91,9 @@
               <span class="k">turns in flight</span>
               <span [class.bad]="a.gateway.activeAgents > 0">{{ a.gateway.activeAgents }}</span>
             </div>
-            <div><span class="k">hermes</span><span>{{ a.gateway.agentVersion || 'unknown' }}</span></div>
+            @if (hermes()) {
+              <div><span class="k">hermes</span><span>{{ a.gateway.agentVersion || 'unknown' }}</span></div>
+            }
             <div><span class="k">session store</span><span>{{ a.gateway.sessionStore || 'unknown' }}</span></div>
             @if (a.gateway.paused) {
               <div><span class="k">paused</span><span>{{ a.gateway.pauseReason || 'no reason given' }}</span></div>
@@ -138,11 +142,11 @@
     }
 
     @case ('skills') {
-      <mc-agent-skills-panel [agent]="a" />
+      <mc-agent-skills-panel [agent]="a" [hermes]="hermes()" />
     }
 
     @case ('mcp') {
-      <mc-agent-mcp-panel [agent]="a" />
+      <mc-agent-mcp-panel [agent]="a" [hermes]="hermes()" />
     }
 
     @case ('runs') {
@@ -155,13 +159,17 @@
         <div class="panel-b">
           @for (j of agentJobs(); track j.id) {
             <div class="job-row">
-              <button class="toggle mono" [class.on]="j.enabled" (click)="jobs.toggle(j.id)">{{ j.enabled ? 'ON' : 'OFF' }}</button>
+              @if (j.endReason || j.stopping) {
+                <span class="chip off mono">{{ j.endReason ? 'ended (' + j.endReason + ')' : 'stopping' }}</span>
+              } @else {
+                <button class="toggle mono" [class.on]="j.enabled" (click)="jobs.toggle(j.id)">{{ j.enabled ? 'ON' : 'OFF' }}</button>
+              }
               <div class="job-id">
                 <span class="mono name">{{ j.name }}</span>
                 <span class="mono faint">{{ j.schedule }}{{ can('RUNS') ? '' : ' → ' + j.deliverTo }}</span>
               </div>
               <span class="mono faint">{{ j.lastRun ? 'last ' + ago(j.lastRun) + ' · ' + (j.lastStatus ?? '') : 'never ran' }}</span>
-              <span class="chip info mono">{{ until(j.nextRun) }}</span>
+              @if (!j.endReason && !j.stopping) { <span class="chip info mono">{{ until(j.nextRun) }}</span> }
             </div>
             <div class="job-prompt mono dim">“{{ j.prompt }}”</div>
           }

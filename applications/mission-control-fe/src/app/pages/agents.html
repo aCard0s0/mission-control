@@ -16,8 +16,10 @@
 @if (agents.forSelectedContainer().length === 0) {
   <div class="panel empty" data-reveal>
     <p class="mono dim">No profiles in this container.</p>
-    <p class="lock-hint">equivalent CLI: <code>hermes profile create &lt;name&gt;</code></p>
-    <p class="lock-hint">inspect profiles directly: <code>docker exec -it &lt;container&gt; hermes profile list</code></p>
+    @if (containers.selected()?.framework === 'hermes') {
+      <p class="lock-hint">equivalent CLI: <code>hermes profile create &lt;name&gt;</code></p>
+      <p class="lock-hint">inspect profiles directly: <code>docker exec -it &lt;container&gt; hermes profile list</code></p>
+    }
   </div>
 }
 

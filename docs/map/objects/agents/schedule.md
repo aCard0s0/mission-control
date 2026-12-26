@@ -23,7 +23,7 @@ step is a profile's job all the same, and `ScheduledCron` shows it as one
 (`schedules/ScheduledCron.java:19`).
 
 **Written before it is acted on.** The run id of a step is saved, then launched
-(`schedules/ScheduleEngine.java:256`), and the container launches an id once. A restart at any
+(`schedules/ScheduleEngine.java:258`), and the container launches an id once. A restart at any
 point picks up the cycle in the `cycle` column and starts nothing twice.
 
 **Nothing is made up for.** A due time that finds the cycle before still running, or that passed

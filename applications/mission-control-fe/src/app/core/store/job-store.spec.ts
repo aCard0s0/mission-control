@@ -6,7 +6,7 @@ const job = (id: string, patch: Partial<ApiCronJob> = {}): ApiCronJob => ({
   id, name: `job ${id}`, prompt: 'do it', schedule: '0 9 * * *', scheduleKind: 'cron',
   deliver: 'local', enabled: true, state: 'scheduled', repeatTimes: null, repeatDone: 0,
   createdAt: 1_000, nextRunAt: 5_000, lastRunAt: null, lastStatus: null, lastError: null,
-  skills: [], ...patch,
+  skills: [], endReason: null, ...patch,
 });
 
 /** A store holding one container and two profiles, with the cron API stubbed. */
@@ -283,6 +283,17 @@ describe('JobStore wire tolerance', () => {
     createdAt: 1_000, nextRunAt: null, lastRunAt: null, lastStatus: null, lastError: null,
     skills: [],
   }) as unknown as ApiCronJob;
+
+  it('reads why a job is over, and that one is being stopped', async () => {
+    const { jobs } = await loaded({ list: vi.fn().mockResolvedValue(answer([
+      job('j-1', { state: 'done', endReason: 'container_gone' }), job('j-2', { state: 'stopping' }), sparse('j-3'),
+    ])) }, ['atlas']);
+
+    await jobs.refresh();
+
+    expect(jobs.jobs().map(j => [j.id, j.endReason, j.stopping])).toEqual([
+      ['j-1', 'container gone', false], ['j-2', null, true], ['j-3', null, false]]);
+  });
 
   it('falls back to the job id when hermes recorded no name', async () => {
     const { jobs } = await loaded({ list: vi.fn().mockResolvedValue(answer([sparse('j-1')])) });

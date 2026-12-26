@@ -366,3 +366,13 @@ CREATE TABLE IF NOT EXISTS schedule_events (
   msg         TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_schedule_events ON schedule_events (schedule_id, id);
+
+
+-- Shells the web terminal started in a container and does not know to be gone. A row is written
+-- before its shell starts, so that the next server finds the ones this one leaves behind.
+CREATE TABLE IF NOT EXISTS terminal_shells (
+  id           TEXT PRIMARY KEY,   -- in the shell's own environment, as MC_TERMINAL
+  host_id      TEXT NOT NULL,
+  container_id TEXT NOT NULL,
+  user         TEXT                -- null for the image's own
+);

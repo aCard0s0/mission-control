@@ -125,7 +125,7 @@ export const template = (id: string, patch: Partial<ProfileTemplate> = {}): Prof
 export const cronJob = (id: string, patch: Partial<CronJob> = {}): CronJob => ({
   id, containerId: 'c-1', agentId: 'a-1', name: `job ${id}`, schedule: '0 9 * * *',
   prompt: 'do the thing', deliverTo: 'slack', enabled: true,
-  nextRun: 5_000, lastRun: null, lastStatus: 'ok', ...patch,
+  nextRun: 5_000, lastRun: null, lastStatus: 'ok', stopping: false, endReason: null, ...patch,
 });
 
 /** One run that went well, as the backend reports it. */

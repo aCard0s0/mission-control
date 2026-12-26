@@ -40,6 +40,9 @@ pane fitting its box. Deliberately with no expiry.
 
 - Backend treats **every connection as a separate `docker exec`** keyed by WebSocket session id,
   so N concurrent sessions need no server-side change.
+- The daemon cannot end an exec, so `terminal/OpenedShells.java` does: each shell has a mark in its
+  environment (`MC_TERMINAL`) and a row in SQLite, and is ended by it when its socket closes, or by
+  the next server's sweep.
 - Binary frames carry raw terminal bytes; a text frame `{"type":"resize",…}` sets the size, and
   `{"type":"keepalive"}` says the pane is still on screen.
 - **A session nobody uses is closed after 30 minutes** (`MC_TERMINAL_IDLE_TIMEOUT`), and any after
@@ -71,7 +74,8 @@ pane fitting its box. Deliberately with no expiry.
   `TerminalSocketHandler`, `TerminalWebSocketConfig`, `TerminalSessionLimiter`; and the
   `pruneLayout` spec, which puts a real `toJSON()` back through the prune into a fresh dock so a
   dockview shape change fails a test instead of silently costing the saved arrangement.
-- **Does not hit:** anything persisted server-side. No session, tab or layout reaches SQLite.
+- **Does not hit:** anything persisted server-side but `terminal_shells`, the marks by which
+  `terminal/OpenedShells.java` ends a shell. No tab or layout reaches SQLite.
   Bumping dockview past `~8.2.0` **does** hit it — nothing fails at compile time if a release
   moves the private bits.
 

@@ -874,6 +874,8 @@ export interface CronJob {
   lastRun: number | null;
   lastStatus: 'ok' | 'fail' | null;
   nextRun: number;
+  stopping: boolean;              // its last run is still going; nothing can be changed any more
+  endReason: string | null;       // why it is over, after which it can only be deleted
 }
 
 export interface LogEntry {

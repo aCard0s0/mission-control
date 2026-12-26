@@ -105,7 +105,9 @@
         </button>
       </div>
     </div>
-    <p class="lock-hint">equivalent CLI: <code>hermes -p {{ agent().name }} mcp install &lt;server&gt;</code></p>
+    @if (hermes()) {
+      <p class="lock-hint">equivalent CLI: <code>hermes -p {{ agent().name }} mcp install &lt;server&gt;</code></p>
+    }
   </div>
 </div>
 

@@ -13,7 +13,7 @@
                   [class.info]="s.source === 'hub'"
                   [class.custom]="s.source === 'user'"
                   [class.off]="s.source === 'bundled'"
-                  [title]="s.source === 'user' ? 'agent-authored skill' : s.source === 'hub' ? 'installed from Skills Hub' : 'ships with Hermes'">{{ s.source }} · v{{ s.version }}</span>
+                  [title]="s.source === 'user' ? 'agent-authored skill' : s.source === 'hub' ? 'installed from Skills Hub' : hermes() ? 'ships with Hermes' : 'ships with the agent'">{{ s.source }} · v{{ s.version }}</span>
           </div>
           <span class="dim desc">{{ s.description }}</span>
           <button class="btn sm ghost" (click)="viewSkill(s)">{{ expandedSkill() === s.id ? 'close' : 'view / edit' }}</button>
@@ -59,6 +59,6 @@
       </select>
       <button class="btn primary" [disabled]="!skillName.trim()" (click)="addSkill()">add skill</button>
     </div>
-    <p class="lock-hint">skills follow the agentskills.io standard — also <code>hermes skills install &lt;name&gt;</code></p>
+    <p class="lock-hint">skills follow the agentskills.io standard@if (hermes()) { — also <code>hermes skills install &lt;name&gt;</code>}</p>
   </div>
 </div>

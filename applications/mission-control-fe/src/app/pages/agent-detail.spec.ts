@@ -7,7 +7,7 @@ import { AgentProfile, ChatMessage, SessionInfo } from '../core/models';
 import { TerminalRequestStore } from '../core/store/terminal-request-store';
 import { AgentDetailPage } from './agent-detail';
 import { TestFixture, button, el, fill, press, settle, text, stubConfirm } from '../testing/dom';
-import { FRAMEWORKS, agent as buildAgent, container, skill } from '../testing/models';
+import { FRAMEWORKS, agent as buildAgent, container, cronJob, skill } from '../testing/models';
 import { knowFrameworks, provideStores } from '../testing/store';
 
 /** The profile every test on this page is about. */
@@ -35,6 +35,7 @@ const storeStub = (profile: AgentProfile | null) => {
     held,
     agents: {
       byId: (id: string | null) => held().find(a => a.id === id) ?? null,
+      resolve: () => null,
       logTail: vi.fn().mockResolvedValue([]),
       updateSoul: vi.fn().mockResolvedValue(true),
       updateConfig: vi.fn().mockResolvedValue(true),
@@ -43,7 +44,7 @@ const storeStub = (profile: AgentProfile | null) => {
     removal: { remove: vi.fn() },
     jobs: { forSelectedContainer: signal([]) },
     templates: { capture: vi.fn().mockResolvedValue('pt-new') },
-    ctx: { toast: vi.fn() },
+    ctx: { toast: vi.fn(), gone: () => false },
     // the tab panels, rendered as children
     setup: {
       setupOf: () => null,
@@ -333,6 +334,18 @@ describe('AgentDetailPage profile files', () => {
     expect(el(fixture).querySelectorAll('.job-row')).toHaveLength(1);
     expect(text(fixture)).toContain('digest');
     expect(text(fixture)).not.toContain('No jobs assigned');
+  });
+
+  it('has no switch for a job that is over, and says why it is', () => {
+    const store = storeStub(agent());
+    store.jobs.forSelectedContainer.set([
+      cronJob('j-1', { agentId: 'a-atlas', enabled: false, endReason: 'until' })] as never);
+    const { fixture } = render(store);
+
+    openTab(fixture, 'jobs');
+
+    expect(text(fixture)).toContain('ended (until)');
+    expect(el(fixture).querySelector('.job-row button')).toBeNull();
   });
 
   it('says the profile has no schedule of its own', () => {
@@ -901,6 +914,25 @@ describe('AgentDetailPage on a framework that lacks capabilities', () => {
     store.held.set([agent({ auth: { signedIn: true, method: 'claude.ai', plan: 'max' } })]);
     fixture.detectChanges();
     expect(text(fixture)).toContain('claude.ai · max');
+  });
+
+  it('speaks of Hermes to nobody else, on any tab', () => {
+    const { fixture } = renderOn('claude-code');
+    for (const tab of tabNames(fixture)) {
+      press(fixture, tab, '.tabbar');
+      expect(el(fixture).innerHTML.toLowerCase(), tab).not.toContain('hermes');
+    }
+  });
+
+  it('keeps the Hermes commands for Hermes', () => {
+    const { fixture } = renderOn('hermes');
+    expect(text(fixture)).toContain('hermes -p atlas setup');
+    expect(text(fixture)).toContain('terminal.cwd');
+    press(fixture, 'skills', '.tabbar');
+    expect(text(fixture)).toContain('hermes skills install');
+    expect(el(fixture).innerHTML).toContain('ships with Hermes');
+    press(fixture, 'mcp', '.tabbar');
+    expect(text(fixture)).toContain('hermes -p atlas mcp install');
   });
 
   it('asks nobody to sign in to a framework without a login', () => {

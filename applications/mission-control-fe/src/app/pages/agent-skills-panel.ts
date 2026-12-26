@@ -22,6 +22,8 @@ const SAVED_CHIP_MS = 1800;
 })
 export class AgentSkillsPanel {
   readonly agent = input.required<AgentProfile>();
+  /** Whether its container runs Hermes, whose commands the hints name. */
+  readonly hermes = input(false);
 
   protected readonly skills = inject(AgentSkillStore);
   private readonly agents = inject(AgentStore);

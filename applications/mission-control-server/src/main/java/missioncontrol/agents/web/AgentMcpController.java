@@ -9,6 +9,8 @@ import missioncontrol.agents.api.AgentProfileDto;
 import missioncontrol.agents.api.ConnectCatalogMcpRequest;
 import missioncontrol.agents.api.McpCredentialRef;
 import missioncontrol.agents.api.McpTestResult;
+import missioncontrol.audit.AuditLog;
+import missioncontrol.audit.Audited;
 import missioncontrol.audit.McpExecSwitch;
 import missioncontrol.credentials.CredentialService;
 import missioncontrol.framework.DockerHostRef;
@@ -32,6 +34,9 @@ import jakarta.validation.constraints.NotNull;
  * <p>Two kinds live side by side in one {@code config.yaml}: definitions the operator wrote
  * here, and copies linked to the global catalog. The write endpoints below assert the target
  * is custom before touching it, so a catalog-linked entry can only change by syncing.
+ *
+ * <p>Every change names its server for the audit log before anything can refuse it, and names
+ * nothing else: an address, a header and an argument may each hold a secret.
  */
 @RestController
 @RequestMapping("/api/agents/{hostId}/{containerId}/{name}/mcp")
@@ -59,12 +64,14 @@ class AgentMcpController {
     this.hosts = hosts;
   }
 
+  @Audited
   @PostMapping
   public AgentProfileDto add(
       @PathVariable String hostId,
       @PathVariable String containerId,
       @PathVariable String name,
       @Valid @RequestBody AddMcpServerRequest request) {
+    AuditLog.detail(request.name());
     DockerHostRef host = hosts.requireConnected(hostId);
     mcpCatalog.assertCustom(host, containerId, name, request.name());
     return profiles.addMcpServer(
@@ -107,6 +114,7 @@ class AgentMcpController {
 
   /** Replaces a custom MCP definition in one config write. The body name may
    * differ from {@code serverName}, in which case this is an atomic rename. */
+  @Audited
   @PutMapping("/{serverName}")
   public AgentProfileDto update(
       @PathVariable String hostId,
@@ -114,6 +122,7 @@ class AgentMcpController {
       @PathVariable String name,
       @PathVariable String serverName,
       @Valid @RequestBody AddMcpServerRequest request) {
+    AuditLog.detail(request.name().equals(serverName) ? serverName : serverName + " → " + request.name());
     DockerHostRef host = hosts.requireConnected(hostId);
     mcpCatalog.assertCustom(host, containerId, name, serverName);
     return profiles.updateMcpServer(
@@ -122,6 +131,7 @@ class AgentMcpController {
 
   /** Disconnect/reconnect is deliberately separate from permanent deletion so
    * every transport-specific setting remains available for a later reconnect. */
+  @Audited
   @PutMapping("/{serverName}/enabled")
   public AgentProfileDto setEnabled(
       @PathVariable String hostId,
@@ -129,46 +139,55 @@ class AgentMcpController {
       @PathVariable String name,
       @PathVariable String serverName,
       @Valid @RequestBody SetMcpServerEnabledRequest request) {
+    AuditLog.detail(serverName + (request.enabled() ? " on" : " off"));
     return profiles.setMcpServerEnabled(
         hosts.requireConnected(hostId), containerId, name, serverName, request.enabled());
   }
 
   /** Permanently forgets the saved definition. Use the enabled endpoint for a
    * non-destructive disconnect. */
+  @Audited
   @DeleteMapping("/{serverName}")
   public AgentProfileDto remove(
       @PathVariable String hostId,
       @PathVariable String containerId,
       @PathVariable String name,
       @PathVariable String serverName) {
+    AuditLog.detail(serverName);
     return lifecycle.removeMcpServer(
         hosts.requireConnected(hostId), containerId, name, serverName);
   }
 
+  @Audited
   @PostMapping("/catalog")
   public AgentProfileDto connectCatalog(
       @PathVariable String hostId,
       @PathVariable String containerId,
       @PathVariable String name,
       @Valid @RequestBody ConnectCatalogMcpRequest request) {
+    AuditLog.detail(request.alias());
     return mcpCatalog.connect(hosts.requireConnected(hostId), containerId, name, request);
   }
 
+  @Audited
   @PostMapping("/{serverName}/sync")
   public AgentProfileDto syncCatalog(
       @PathVariable String hostId,
       @PathVariable String containerId,
       @PathVariable String name,
       @PathVariable String serverName) {
+    AuditLog.detail(serverName);
     return mcpCatalog.sync(hosts.requireConnected(hostId), containerId, name, serverName);
   }
 
+  @Audited
   @DeleteMapping("/{serverName}/link")
   public AgentProfileDto unlinkCatalog(
       @PathVariable String hostId,
       @PathVariable String containerId,
       @PathVariable String name,
       @PathVariable String serverName) {
+    AuditLog.detail(serverName);
     return mcpCatalog.unlink(hosts.requireConnected(hostId), containerId, name, serverName);
   }
 
